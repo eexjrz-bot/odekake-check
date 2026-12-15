@@ -75,3 +75,41 @@ export function progress(place: Place): { done: number; total: number } {
     total: place.items.length,
   };
 }
+
+// ---- 持ち物の編集（F-05） ----
+
+export function addItem(data: AppData, placeId: string, name: string): AppData {
+  return updateItems(data, placeId, (items) => [...items, newItem(name)]);
+}
+
+export function removeItem(data: AppData, placeId: string, itemId: string): AppData {
+  return updateItems(data, placeId, (items) => items.filter((i) => i.id !== itemId));
+}
+
+export function renameItem(
+  data: AppData,
+  placeId: string,
+  itemId: string,
+  name: string,
+): AppData {
+  return updateItems(data, placeId, (items) =>
+    items.map((i) => (i.id === itemId ? { ...i, name } : i)),
+  );
+}
+
+/** 持ち物を上（-1）か下（+1）へ1つ動かす */
+export function moveItem(
+  data: AppData,
+  placeId: string,
+  itemId: string,
+  delta: -1 | 1,
+): AppData {
+  return updateItems(data, placeId, (items) => {
+    const from = items.findIndex((i) => i.id === itemId);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= items.length) return items;
+    const next = [...items];
+    [next[from], next[to]] = [next[to], next[from]];
+    return next;
+  });
+}

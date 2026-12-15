@@ -1,13 +1,19 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
 import { BackLink } from "@/components/BackLink";
+import { ItemEditor } from "@/components/ItemEditor";
 import { Loading } from "@/components/Loading";
 import { progress, resetChecks, toggleItem } from "@/lib/places";
 import { updateData, useAppData } from "@/lib/store";
+import type { Place } from "@/lib/types";
 
 export function PlaceView() {
   const { id } = useParams<{ id: string }>();
+  // ?edit=1 のときは編集モードで開く（行き先を作った直後など）
+  const searchParams = useSearchParams();
+  const [editing, setEditing] = useState(searchParams.get("edit") === "1");
   const data = useAppData();
 
   if (!data) return <Loading />;
@@ -24,18 +30,46 @@ export function PlaceView() {
     );
   }
 
-  const { done, total } = progress(place);
-  const allDone = total > 0 && done === total;
-
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 pb-10 pt-4">
-      <BackLink />
+      <div className="flex items-center justify-between">
+        <BackLink />
+        <button
+          type="button"
+          onClick={() => setEditing((e) => !e)}
+          className={`min-h-11 rounded-full px-4 text-base font-bold transition active:scale-95 ${
+            editing ? "bg-orange-500 text-white" : "border-2 border-stone-300 bg-white"
+          }`}
+        >
+          {editing ? "✓ 編集を終える" : "✏️ 持ち物を編集"}
+        </button>
+      </div>
 
       <h1 className="mt-2 flex items-center gap-2 text-2xl font-bold">
         <span aria-hidden>{place.icon}</span>
         {place.name}
       </h1>
 
+      {editing ? <ItemEditor place={place} /> : <CheckList place={place} />}
+    </main>
+  );
+}
+
+/** チェックする画面（進み具合・持ち物・リセット） */
+function CheckList({ place }: { place: Place }) {
+  const { done, total } = progress(place);
+  const allDone = total > 0 && done === total;
+
+  if (total === 0) {
+    return (
+      <p className="mt-6 rounded-2xl bg-white p-4 leading-relaxed">
+        持ち物がまだありません。「✏️ 持ち物を編集」から追加してください。
+      </p>
+    );
+  }
+
+  return (
+    <>
       {/* 進み具合 */}
       <div className="mt-4" aria-live="polite">
         {allDone ? (
@@ -51,7 +85,7 @@ export function PlaceView() {
             <div className="mt-2 h-3 overflow-hidden rounded-full bg-stone-200">
               <div
                 className="h-full rounded-full bg-orange-400 transition-all"
-                style={{ width: total ? `${(done / total) * 100}%` : 0 }}
+                style={{ width: `${(done / total) * 100}%` }}
               />
             </div>
           </>
@@ -59,50 +93,44 @@ export function PlaceView() {
       </div>
 
       {/* 持ち物リスト */}
-      {total === 0 ? (
-        <p className="mt-6 rounded-2xl bg-white p-4">持ち物がまだありません。</p>
-      ) : (
-        <ul className="mt-5 space-y-2">
-          {place.items.map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={item.checked}
-                onClick={() => updateData((d) => toggleItem(d, place.id, item.id))}
-                className={`flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-3 py-2 text-left text-lg transition active:scale-[0.98] ${
+      <ul className="mt-5 space-y-2">
+        {place.items.map((item) => (
+          <li key={item.id}>
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={item.checked}
+              onClick={() => updateData((d) => toggleItem(d, place.id, item.id))}
+              className={`flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-3 py-2 text-left text-lg transition active:scale-[0.98] ${
+                item.checked
+                  ? "border-green-200 bg-green-50 text-stone-500"
+                  : "border-stone-200 bg-white"
+              }`}
+            >
+              <span
+                aria-hidden
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 text-lg font-bold ${
                   item.checked
-                    ? "border-green-200 bg-green-50 text-stone-500"
-                    : "border-stone-200 bg-white"
+                    ? "border-green-600 bg-green-600 text-white"
+                    : "border-stone-400 bg-white text-transparent"
                 }`}
               >
-                <span
-                  aria-hidden
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 text-lg font-bold ${
-                    item.checked
-                      ? "border-green-600 bg-green-600 text-white"
-                      : "border-stone-400 bg-white text-transparent"
-                  }`}
-                >
-                  ✓
-                </span>
-                <span className={item.checked ? "line-through" : ""}>{item.name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+                ✓
+              </span>
+              <span className={item.checked ? "line-through" : ""}>{item.name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
 
-      {total > 0 && (
-        <button
-          type="button"
-          onClick={() => updateData((d) => resetChecks(d, place.id))}
-          disabled={done === 0}
-          className="mt-8 min-h-12 w-full rounded-full border-2 border-stone-300 bg-white text-base font-bold text-stone-700 transition active:scale-95 disabled:border-stone-200 disabled:text-stone-400"
-        >
-          ↺ 次のお出かけ用にリセット
-        </button>
-      )}
-    </main>
+      <button
+        type="button"
+        onClick={() => updateData((d) => resetChecks(d, place.id))}
+        disabled={done === 0}
+        className="mt-8 min-h-12 w-full rounded-full border-2 border-stone-300 bg-white text-base font-bold text-stone-700 transition active:scale-95 disabled:border-stone-200 disabled:text-stone-400"
+      >
+        ↺ 次のお出かけ用にリセット
+      </button>
+    </>
   );
 }
