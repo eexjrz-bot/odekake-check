@@ -3,7 +3,7 @@
 import { useParams } from "next/navigation";
 import { BackLink } from "@/components/BackLink";
 import { Loading } from "@/components/Loading";
-import { progress, toggleItem } from "@/lib/places";
+import { progress, resetChecks, toggleItem } from "@/lib/places";
 import { updateData, useAppData } from "@/lib/store";
 
 export function PlaceView() {
@@ -91,6 +91,17 @@ export function PlaceView() {
             </li>
           ))}
         </ul>
+      )}
+
+      {total > 0 && (
+        <button
+          type="button"
+          onClick={() => updateData((d) => resetChecks(d, place.id))}
+          disabled={done === 0}
+          className="mt-8 min-h-12 w-full rounded-full border-2 border-stone-300 bg-white text-base font-bold text-stone-700 transition active:scale-95 disabled:border-stone-200 disabled:text-stone-400"
+        >
+          ↺ 次のお出かけ用にリセット
+        </button>
       )}
     </main>
   );
