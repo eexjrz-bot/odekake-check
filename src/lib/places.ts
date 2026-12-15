@@ -1,0 +1,77 @@
+// データを変える処理をまとめたファイル。
+// どれも「元のデータは変えずに、新しいデータを返す」作りにしている。
+import type { AppData, Item, Place, Preset } from "./types";
+
+/** ランダムな ID を作る（http でも動くように crypto.randomUUID には頼らない） */
+export function newId(): string {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function newItem(name: string): Item {
+  return { id: newId(), name, checked: false };
+}
+
+export const EMPTY_DATA: AppData = { version: 1, setupDone: false, places: [] };
+
+/** 用意された行き先から、行き先を作る */
+export function placeFromPreset(preset: Preset): Place {
+  return {
+    id: newId(),
+    name: preset.name,
+    icon: preset.icon,
+    items: preset.items.map(newItem),
+  };
+}
+
+/** 行き先を1つだけ書きかえる */
+function updatePlace(
+  data: AppData,
+  placeId: string,
+  fn: (place: Place) => Place,
+): AppData {
+  return {
+    ...data,
+    places: data.places.map((p) => (p.id === placeId ? fn(p) : p)),
+  };
+}
+
+/** 持ち物リストだけを書きかえる */
+function updateItems(
+  data: AppData,
+  placeId: string,
+  fn: (items: Item[]) => Item[],
+): AppData {
+  return updatePlace(data, placeId, (p) => ({ ...p, items: fn(p.items) }));
+}
+
+// ---- はじめての行き先選び（F-01） ----
+
+export function finishSetup(data: AppData, presets: Preset[]): AppData {
+  return {
+    ...data,
+    setupDone: true,
+    places: [...data.places, ...presets.map(placeFromPreset)],
+  };
+}
+
+// ---- チェック（F-03・F-04） ----
+
+export function toggleItem(data: AppData, placeId: string, itemId: string): AppData {
+  return updateItems(data, placeId, (items) =>
+    items.map((i) => (i.id === itemId ? { ...i, checked: !i.checked } : i)),
+  );
+}
+
+export function resetChecks(data: AppData, placeId: string): AppData {
+  return updateItems(data, placeId, (items) =>
+    items.map((i) => ({ ...i, checked: false })),
+  );
+}
+
+/** 何個中何個そろったか */
+export function progress(place: Place): { done: number; total: number } {
+  return {
+    done: place.items.filter((i) => i.checked).length,
+    total: place.items.length,
+  };
+}
