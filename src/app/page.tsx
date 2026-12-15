@@ -50,6 +50,13 @@ export default function Home() {
           })}
         </ul>
       )}
+
+      <Link
+        href="/places/new"
+        className="mt-6 flex min-h-14 w-full items-center justify-center rounded-full border-2 border-dashed border-orange-400 bg-white text-lg font-bold text-orange-700 transition active:scale-95"
+      >
+        ＋ 行き先を追加
+      </Link>
     </main>
   );
 }

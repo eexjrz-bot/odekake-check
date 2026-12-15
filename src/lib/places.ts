@@ -113,3 +113,23 @@ export function moveItem(
     return next;
   });
 }
+
+// ---- 行き先の追加（F-06） ----
+
+/**
+ * 新しい行き先を作る。baseId を渡すと、その行き先の持ち物を引き継ぐ（チェックは外した状態）。
+ * 作った行き先の id もいっしょに返す。
+ */
+export function createPlace(
+  data: AppData,
+  input: { name: string; icon: string; baseId?: string },
+): { data: AppData; id: string } {
+  const base = data.places.find((p) => p.id === input.baseId);
+  const place: Place = {
+    id: newId(),
+    name: input.name,
+    icon: input.icon,
+    items: base ? base.items.map((i) => newItem(i.name)) : [],
+  };
+  return { data: { ...data, places: [...data.places, place] }, id: place.id };
+}

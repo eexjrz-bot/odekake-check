@@ -12,8 +12,13 @@ import type { Place } from "@/lib/types";
 export function PlaceView() {
   const { id } = useParams<{ id: string }>();
   // ?edit=1 のときは編集モードで開く（行き先を作った直後など）
-  const searchParams = useSearchParams();
-  const [editing, setEditing] = useState(searchParams.get("edit") === "1");
+  const startEditing = useSearchParams().get("edit") === "1";
+  // 行き先が変わったら、編集モードかどうかも最初から決め直す
+  return <PlaceScreen key={`${id}:${startEditing}`} id={id} startEditing={startEditing} />;
+}
+
+function PlaceScreen({ id, startEditing }: { id: string; startEditing: boolean }) {
+  const [editing, setEditing] = useState(startEditing);
   const data = useAppData();
 
   if (!data) return <Loading />;
