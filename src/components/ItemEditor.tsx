@@ -9,7 +9,9 @@ import {
   TouchSensor,
   useSensor,
   useSensors,
+  type Announcements,
   type DragEndEvent,
+  type UniqueIdentifier,
 } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -18,17 +20,25 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { addItem, moveItem, removeItems, renameItem, reorderItem } from "@/lib/places";
+import { addItem, removeItems, renameItem, reorderItem } from "@/lib/places";
 import { updateData } from "@/lib/store";
 import type { Item, Place } from "@/lib/types";
-
-const iconButton =
-  "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border-2 border-stone-200 bg-white text-lg active:bg-orange-100 disabled:opacity-30";
 
 /** ドラッグを終えてから、このミリ秒のあいだはチェックボックスのタップを無視する */
 const IGNORE_TAP_AFTER_DRAG_MS = 300;
 
-/** 持ち物の追加・名前の変更・並び替え（ドラッグ／↑↓）・まとめて削除 */
+/** 持ち物の名前を、ドラッグ中の id から探す */
+function nameOf(place: Place, id: UniqueIdentifier | undefined) {
+  return place.items.find((i) => i.id === id)?.name ?? "";
+}
+
+/** 画面読み上げ向けの、キーボードでの動かし方の説明 */
+const screenReaderInstructions = {
+  draggable:
+    "スペースキーかエンターキーで持ち上げます。持ち上げたら、上下の矢印キーで動かし、もう一度スペースキーかエンターキーで置きます。エスケープキーで取り消せます。",
+};
+
+/** 持ち物の追加・名前の変更・並び替え（ドラッグ）・まとめて削除 */
 export function ItemEditor({ place }: { place: Place }) {
   const [selected, setSelected] = useState<string[]>([]);
   // ドラッグを終えた直後かどうか（このあいだはチェックボックスのタップを無視する）
@@ -40,6 +50,20 @@ export function ItemEditor({ place }: { place: Place }) {
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+
+  // 画面読み上げ向けの、動かしているあいだの案内（dnd-kit の初期設定は英語なので日本語にする）
+  const position = (id: UniqueIdentifier | undefined) =>
+    place.items.findIndex((i) => i.id === id) + 1;
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `「${nameOf(place, active.id)}」を持ち上げました。`,
+    onDragOver: ({ active, over }) =>
+      over ? `「${nameOf(place, active.id)}」を${position(over.id)}番目に動かしています。` : undefined,
+    onDragEnd: ({ active, over }) =>
+      over
+        ? `「${nameOf(place, active.id)}」を${position(over.id)}番目に置きました。`
+        : `「${nameOf(place, active.id)}」を置きました。`,
+    onDragCancel: ({ active }) => `「${nameOf(place, active.id)}」を動かすのをやめました。`,
+  };
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     justDragged.current = true;
@@ -72,19 +96,22 @@ export function ItemEditor({ place }: { place: Place }) {
       <p className="mb-3 text-base leading-relaxed text-stone-500">
         名前をタップすると書きかえられます。
         <br />
-        並びは「≡」をつまんで（スマホは長押しして）動かすか、↑↓で変えられます。
+        並びは「≡」をつまんで（スマホは長押しして）動かせます。
       </p>
 
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={onDragEnd}
+        accessibility={{ announcements, screenReaderInstructions }}
+      >
         <SortableContext items={place.items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
           <ul className="space-y-2">
-            {place.items.map((item, index) => (
+            {place.items.map((item) => (
               <ItemRow
                 key={item.id}
                 placeId={place.id}
                 item={item}
-                isFirst={index === 0}
-                isLast={index === place.items.length - 1}
                 isSelected={selected.includes(item.id)}
                 onToggleSelect={() => toggleSelect(item.id)}
               />
@@ -114,15 +141,11 @@ export function ItemEditor({ place }: { place: Place }) {
 function ItemRow({
   placeId,
   item,
-  isFirst,
-  isLast,
   isSelected,
   onToggleSelect,
 }: {
   placeId: string;
   item: Item;
-  isFirst: boolean;
-  isLast: boolean;
   isSelected: boolean;
   onToggleSelect: () => void;
 }) {
@@ -181,24 +204,6 @@ function ItemRow({
         aria-label={`持ち物の名前（${item.name}）`}
         className="min-h-11 min-w-0 flex-1 rounded-lg px-1.5 text-base focus:bg-orange-50 focus:outline-2 focus:outline-orange-300"
       />
-      <button
-        type="button"
-        onClick={() => updateData((d) => moveItem(d, placeId, item.id, -1))}
-        disabled={isFirst}
-        aria-label={`「${item.name}」を上へ`}
-        className={iconButton}
-      >
-        ↑
-      </button>
-      <button
-        type="button"
-        onClick={() => updateData((d) => moveItem(d, placeId, item.id, 1))}
-        disabled={isLast}
-        aria-label={`「${item.name}」を下へ`}
-        className={iconButton}
-      >
-        ↓
-      </button>
       {/* 持ち手（ここをつまむ・長押しすると動かせる） */}
       <button
         type="button"
@@ -206,7 +211,7 @@ function ItemRow({
         {...attributes}
         {...listeners}
         aria-label={`「${item.name}」をつまんで動かす`}
-        className="flex h-11 w-11 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-lg text-2xl text-stone-500 active:cursor-grabbing active:bg-orange-100"
+        className="flex h-11 w-11 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-lg text-2xl text-stone-500 focus-visible:outline-3 focus-visible:outline-orange-500 active:cursor-grabbing active:bg-orange-100"
       >
         ≡
       </button>

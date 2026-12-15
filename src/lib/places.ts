@@ -99,23 +99,6 @@ export function renameItem(
   );
 }
 
-/** 持ち物を上（-1）か下（+1）へ1つ動かす */
-export function moveItem(
-  data: AppData,
-  placeId: string,
-  itemId: string,
-  delta: -1 | 1,
-): AppData {
-  return updateItems(data, placeId, (items) => {
-    const from = items.findIndex((i) => i.id === itemId);
-    const to = from + delta;
-    if (from < 0 || to < 0 || to >= items.length) return items;
-    const next = [...items];
-    [next[from], next[to]] = [next[to], next[from]];
-    return next;
-  });
-}
-
 // ---- 行き先の追加（F-06） ----
 
 /**
