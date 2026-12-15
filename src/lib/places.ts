@@ -82,8 +82,10 @@ export function addItem(data: AppData, placeId: string, name: string): AppData {
   return updateItems(data, placeId, (items) => [...items, newItem(name)]);
 }
 
-export function removeItem(data: AppData, placeId: string, itemId: string): AppData {
-  return updateItems(data, placeId, (items) => items.filter((i) => i.id !== itemId));
+/** 選んだ持ち物をまとめて削除する */
+export function removeItems(data: AppData, placeId: string, itemIds: string[]): AppData {
+  const ids = new Set(itemIds);
+  return updateItems(data, placeId, (items) => items.filter((i) => !ids.has(i.id)));
 }
 
 export function renameItem(
@@ -154,4 +156,22 @@ export function addPresetPlace(data: AppData, preset: Preset): { data: AppData; 
 export function remainingPresets(data: AppData, presets: Preset[]): Preset[] {
   const names = new Set(data.places.map((p) => p.name));
   return presets.filter((p) => !names.has(p.name));
+}
+
+/** ドラッグで、持ち物 fromId を toId のあった位置へ動かす */
+export function reorderItem(
+  data: AppData,
+  placeId: string,
+  fromId: string,
+  toId: string,
+): AppData {
+  return updateItems(data, placeId, (items) => {
+    const from = items.findIndex((i) => i.id === fromId);
+    const to = items.findIndex((i) => i.id === toId);
+    if (from < 0 || to < 0 || from === to) return items;
+    const next = [...items];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    return next;
+  });
 }
