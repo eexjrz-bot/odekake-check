@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loading } from "@/components/Loading";
+import { progress } from "@/lib/places";
 import { useAppData } from "@/lib/store";
 
 export default function Home() {
@@ -18,7 +20,36 @@ export default function Home() {
 
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">
-      <h1 className="text-2xl font-bold">お出かけ持ち物チェック</h1>
+      <h1 className="text-2xl font-bold">どこへお出かけ？</h1>
+
+      {data.places.length === 0 ? (
+        <p className="mt-6 rounded-2xl bg-white p-4 leading-relaxed">
+          行き先がありません。下のボタンから追加してください。
+        </p>
+      ) : (
+        <ul className="mt-5 grid grid-cols-2 gap-3">
+          {data.places.map((place) => {
+            const { done, total } = progress(place);
+            const allDone = total > 0 && done === total;
+            return (
+              <li key={place.id}>
+                <Link
+                  href={`/places/${place.id}`}
+                  className="flex min-h-28 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-stone-200 bg-white p-3 text-center shadow-sm transition active:scale-95"
+                >
+                  <span className="text-4xl" aria-hidden>
+                    {place.icon}
+                  </span>
+                  <span className="text-lg font-bold">{place.name}</span>
+                  <span className="text-base text-stone-500">
+                    {allDone ? "✓ 準備OK" : `${done}/${total} そろった`}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </main>
   );
 }
