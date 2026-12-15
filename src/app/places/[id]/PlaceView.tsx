@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { BackLink } from "@/components/BackLink";
 import { ItemEditor } from "@/components/ItemEditor";
 import { Loading } from "@/components/Loading";
+import { DeletePlaceButton, PlaceNameEditor } from "@/components/PlaceSettings";
 import { progress, resetChecks, toggleItem } from "@/lib/places";
 import { updateData, useAppData } from "@/lib/store";
 import type { Place } from "@/lib/types";
@@ -46,7 +47,7 @@ function PlaceScreen({ id, startEditing }: { id: string; startEditing: boolean }
             editing ? "bg-orange-500 text-white" : "border-2 border-stone-300 bg-white"
           }`}
         >
-          {editing ? "✓ 編集を終える" : "✏️ 持ち物を編集"}
+          {editing ? "✓ 編集を終える" : "✏️ 編集"}
         </button>
       </div>
 
@@ -55,7 +56,16 @@ function PlaceScreen({ id, startEditing }: { id: string; startEditing: boolean }
         {place.name}
       </h1>
 
-      {editing ? <ItemEditor place={place} /> : <CheckList place={place} />}
+      {editing ? (
+        <>
+          <PlaceNameEditor place={place} />
+          <h2 className="mt-6 text-base font-bold">持ち物</h2>
+          <ItemEditor place={place} />
+          <DeletePlaceButton place={place} />
+        </>
+      ) : (
+        <CheckList place={place} />
+      )}
     </main>
   );
 }
@@ -68,7 +78,7 @@ function CheckList({ place }: { place: Place }) {
   if (total === 0) {
     return (
       <p className="mt-6 rounded-2xl bg-white p-4 leading-relaxed">
-        持ち物がまだありません。「✏️ 持ち物を編集」から追加してください。
+        持ち物がまだありません。「✏️ 編集」から追加してください。
       </p>
     );
   }

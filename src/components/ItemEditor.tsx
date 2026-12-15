@@ -11,7 +11,7 @@ const iconButton =
 /** 持ち物の追加・名前の変更・並び替え・削除 */
 export function ItemEditor({ place }: { place: Place }) {
   return (
-    <div className="mt-4">
+    <div className="mt-1">
       <p className="mb-3 text-base text-stone-500">名前をタップすると変えられます。</p>
       <ul className="space-y-2">
         {place.items.map((item, index) => (

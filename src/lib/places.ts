@@ -133,3 +133,25 @@ export function createPlace(
   };
   return { data: { ...data, places: [...data.places, place] }, id: place.id };
 }
+
+// ---- 行き先の編集・削除（F-07） ----
+
+export function renamePlace(data: AppData, placeId: string, name: string): AppData {
+  return updatePlace(data, placeId, (p) => ({ ...p, name }));
+}
+
+export function deletePlace(data: AppData, placeId: string): AppData {
+  return { ...data, places: data.places.filter((p) => p.id !== placeId) };
+}
+
+/** 用意された行き先をあとから追加する。作った行き先の id もいっしょに返す */
+export function addPresetPlace(data: AppData, preset: Preset): { data: AppData; id: string } {
+  const place = placeFromPreset(preset);
+  return { data: { ...data, places: [...data.places, place] }, id: place.id };
+}
+
+/** まだ追加していない（同じ名前の行き先がない）用意された行き先 */
+export function remainingPresets(data: AppData, presets: Preset[]): Preset[] {
+  const names = new Set(data.places.map((p) => p.name));
+  return presets.filter((p) => !names.has(p.name));
+}
