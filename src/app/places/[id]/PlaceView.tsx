@@ -1,0 +1,97 @@
+"use client";
+
+import { useParams } from "next/navigation";
+import { BackLink } from "@/components/BackLink";
+import { Loading } from "@/components/Loading";
+import { progress, toggleItem } from "@/lib/places";
+import { updateData, useAppData } from "@/lib/store";
+
+export function PlaceView() {
+  const { id } = useParams<{ id: string }>();
+  const data = useAppData();
+
+  if (!data) return <Loading />;
+
+  const place = data.places.find((p) => p.id === id);
+  if (!place) {
+    return (
+      <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">
+        <BackLink />
+        <p className="mt-6 rounded-2xl bg-white p-4">
+          この行き先は見つかりませんでした。削除されたかもしれません。
+        </p>
+      </main>
+    );
+  }
+
+  const { done, total } = progress(place);
+  const allDone = total > 0 && done === total;
+
+  return (
+    <main className="mx-auto w-full max-w-md flex-1 px-4 pb-10 pt-4">
+      <BackLink />
+
+      <h1 className="mt-2 flex items-center gap-2 text-2xl font-bold">
+        <span aria-hidden>{place.icon}</span>
+        {place.name}
+      </h1>
+
+      {/* 進み具合 */}
+      <div className="mt-4" aria-live="polite">
+        {allDone ? (
+          <div className="animate-[pop_0.4s_ease-out] rounded-2xl bg-green-100 p-4 text-center text-green-900">
+            <p className="text-3xl font-bold">🎉 準備OK！</p>
+            <p className="mt-1 text-base">全部そろいました。いってらっしゃい！</p>
+          </div>
+        ) : (
+          <>
+            <p className="text-lg font-bold">
+              {total}個中 <span className="text-2xl text-orange-600">{done}</span>個 そろった
+            </p>
+            <div className="mt-2 h-3 overflow-hidden rounded-full bg-stone-200">
+              <div
+                className="h-full rounded-full bg-orange-400 transition-all"
+                style={{ width: total ? `${(done / total) * 100}%` : 0 }}
+              />
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* 持ち物リスト */}
+      {total === 0 ? (
+        <p className="mt-6 rounded-2xl bg-white p-4">持ち物がまだありません。</p>
+      ) : (
+        <ul className="mt-5 space-y-2">
+          {place.items.map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={item.checked}
+                onClick={() => updateData((d) => toggleItem(d, place.id, item.id))}
+                className={`flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-3 py-2 text-left text-lg transition active:scale-[0.98] ${
+                  item.checked
+                    ? "border-green-200 bg-green-50 text-stone-500"
+                    : "border-stone-200 bg-white"
+                }`}
+              >
+                <span
+                  aria-hidden
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 text-lg font-bold ${
+                    item.checked
+                      ? "border-green-600 bg-green-600 text-white"
+                      : "border-stone-400 bg-white text-transparent"
+                  }`}
+                >
+                  ✓
+                </span>
+                <span className={item.checked ? "line-through" : ""}>{item.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  );
+}
