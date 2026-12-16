@@ -99,6 +99,28 @@ export function renameItem(
   );
 }
 
+// ---- 数の設定 ----
+
+/** 数の単位の候補 */
+export const UNIT_CHOICES = ["枚", "個", "食分", "本"];
+
+/** 1回分（1日あたりの物は1日分）の数を「8枚」のような文字にする。数がなければ null */
+export function unitAmountText(item: Item): string | null {
+  return item.count ? `${item.count}${item.unit ?? ""}` : null;
+}
+
+/** 持ち物の数・単位・1日あたりを書きかえる。count を undefined にすると数の設定を消す */
+export function setItemAmount(
+  data: AppData,
+  placeId: string,
+  itemId: string,
+  amount: Pick<Item, "count" | "unit" | "perDay">,
+): AppData {
+  return updateItems(data, placeId, (items) =>
+    items.map((i) => (i.id === itemId ? { ...i, ...amount } : i)),
+  );
+}
+
 // ---- 行き先の追加（F-06） ----
 
 /**
@@ -114,7 +136,9 @@ export function createPlace(
     id: newId(),
     name: input.name,
     icon: input.icon,
-    items: base ? base.items.map((i) => newItem(i.name)) : [],
+    items: base
+      ? base.items.map((i) => ({ ...newItem(i.name), count: i.count, unit: i.unit, perDay: i.perDay }))
+      : [],
   };
   return { data: { ...data, places: [...data.places, place] }, id: place.id };
 }

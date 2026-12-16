@@ -3,6 +3,12 @@ export type Item = {
   id: string;
   name: string;
   checked: boolean;
+  /** 持っていく数（設定しないときはなし） */
+  count?: number;
+  /** 数の単位（枚・個・食分など） */
+  unit?: string;
+  /** true のときは「1日あたり」の数として、日数をかけ算する */
+  perDay?: boolean;
 };
 
 /** 行き先1つ分（持ち物リストを持つ） */
@@ -11,6 +17,8 @@ export type Place = {
   name: string;
   icon: string;
   items: Item[];
+  /** 何日分か（「1日あたり」の持ち物の数にかける）。設定しないときは 1 日 */
+  days?: number;
 };
 
 /** 用意しておく行き先（初期データ） */

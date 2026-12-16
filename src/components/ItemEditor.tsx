@@ -20,7 +20,15 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { addItem, removeItems, renameItem, reorderItem } from "@/lib/places";
+import {
+  addItem,
+  removeItems,
+  renameItem,
+  reorderItem,
+  setItemAmount,
+  UNIT_CHOICES,
+  unitAmountText,
+} from "@/lib/places";
 import { updateData } from "@/lib/store";
 import type { Item, Place } from "@/lib/types";
 
@@ -96,6 +104,8 @@ export function ItemEditor({ place }: { place: Place }) {
       <p className="mb-3 text-base leading-relaxed text-stone-500">
         名前をタップすると書きかえられます。
         <br />
+        「数」を押すと、持っていく数を決められます。
+        <br />
         並びは「≡」をつまんで（スマホは長押しして）動かせます。
       </p>
 
@@ -150,6 +160,7 @@ function ItemRow({
   onToggleSelect: () => void;
 }) {
   const [name, setName] = useState(item.name);
+  const [amountOpen, setAmountOpen] = useState(false);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ id: item.id });
 
@@ -170,7 +181,7 @@ function ItemRow({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`relative flex items-center gap-1 rounded-xl border-2 p-1 ${
+      className={`relative rounded-xl border-2 p-1 ${
         isDragging
           ? "z-10 border-orange-400 bg-orange-50 shadow-lg"
           : isSelected
@@ -178,44 +189,206 @@ function ItemRow({
             : "border-stone-200 bg-white"
       }`}
     >
-      {/* 削除用のチェックボックス */}
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={isSelected}
-        aria-label={`「${item.name}」を削除用に選ぶ`}
-        onClick={onToggleSelect}
-        className="flex h-11 w-11 shrink-0 items-center justify-center"
-      >
-        <span
-          aria-hidden
-          className={`flex h-7 w-7 items-center justify-center rounded-md border-2 text-base font-bold ${
-            isSelected ? "border-red-600 bg-red-600 text-white" : "border-stone-400 bg-white text-transparent"
+      <div className="flex items-center gap-1">
+        {/* 削除用のチェックボックス */}
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={isSelected}
+          aria-label={`「${item.name}」を削除用に選ぶ`}
+          onClick={onToggleSelect}
+          className="flex h-11 w-11 shrink-0 items-center justify-center"
+        >
+          <span
+            aria-hidden
+            className={`flex h-7 w-7 items-center justify-center rounded-md border-2 text-base font-bold ${
+              isSelected ? "border-red-600 bg-red-600 text-white" : "border-stone-400 bg-white text-transparent"
+            }`}
+          >
+            ✓
+          </span>
+        </button>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={save}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          aria-label={`持ち物の名前（${item.name}）`}
+          className="min-h-11 min-w-0 flex-1 rounded-lg px-1.5 text-base focus:bg-orange-50 focus:outline-2 focus:outline-orange-300"
+        />
+        {/* 数の設定を開くボタン（設定済みなら、その数を見せる） */}
+        <button
+          type="button"
+          onClick={() => setAmountOpen((o) => !o)}
+          aria-expanded={amountOpen}
+          aria-controls={`amount-${item.id}`}
+          aria-label={`「${item.name}」の数${unitAmountText(item) ? `（いまは${amountSummary(item)}）` : ""}`}
+          className={`min-h-11 min-w-11 shrink-0 rounded-lg border-2 px-2 text-base font-bold ${
+            amountOpen
+              ? "border-orange-500 bg-orange-500 text-white"
+              : unitAmountText(item)
+                ? "border-orange-300 bg-orange-50 text-orange-800"
+                : "border-stone-300 bg-white text-stone-600"
           }`}
         >
-          ✓
-        </span>
-      </button>
-      <input
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={save}
-        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-        aria-label={`持ち物の名前（${item.name}）`}
-        className="min-h-11 min-w-0 flex-1 rounded-lg px-1.5 text-base focus:bg-orange-50 focus:outline-2 focus:outline-orange-300"
-      />
-      {/* 持ち手（ここをつまむ・長押しすると動かせる） */}
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        {...attributes}
-        {...listeners}
-        aria-label={`「${item.name}」をつまんで動かす`}
-        className="flex h-11 w-11 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-lg text-2xl text-stone-500 focus-visible:outline-3 focus-visible:outline-orange-500 active:cursor-grabbing active:bg-orange-100"
-      >
-        ≡
-      </button>
+          {unitAmountText(item) ? `${unitAmountText(item)}${item.perDay ? "/日" : ""}` : "数"}
+        </button>
+        {/* 持ち手（ここをつまむ・長押しすると動かせる） */}
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={`「${item.name}」をつまんで動かす`}
+          className="flex h-11 w-11 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-lg text-2xl text-stone-500 focus-visible:outline-3 focus-visible:outline-orange-500 active:cursor-grabbing active:bg-orange-100"
+        >
+          ≡
+        </button>
+      </div>
+      {amountOpen && (
+        <AmountEditor placeId={placeId} item={item} onClose={() => setAmountOpen(false)} />
+      )}
     </li>
+  );
+}
+
+/** 「8枚（1日あたり）」のような、読み上げ用の説明 */
+function amountSummary(item: Item) {
+  return `${unitAmountText(item)}${item.perDay ? "（1日あたり）" : ""}`;
+}
+
+/** 数・単位・1日あたりの入力欄 */
+function AmountEditor({
+  placeId,
+  item,
+  onClose,
+}: {
+  placeId: string;
+  item: Item;
+  onClose: () => void;
+}) {
+  const [count, setCount] = useState(item.count ? String(item.count) : "");
+  const [unit, setUnit] = useState(item.unit ?? "");
+
+  const save = (next: { count?: string; unit?: string; perDay?: boolean }) => {
+    // 全角の数字も受け付ける
+    const rawCount = (next.count ?? count).replace(/[０-９]/g, (c) =>
+      String.fromCharCode(c.charCodeAt(0) - 0xfee0),
+    ).trim();
+    const parsed = Number(rawCount);
+    const valid = rawCount === "" || (Number.isInteger(parsed) && parsed > 0 && parsed <= 999);
+    if (!valid) {
+      // おかしな数は元に戻す
+      setCount(item.count ? String(item.count) : "");
+      return;
+    }
+    const trimmedUnit = (next.unit ?? unit).trim();
+    setCount(rawCount);
+    setUnit(trimmedUnit);
+    updateData((d) =>
+      setItemAmount(d, placeId, item.id, {
+        count: rawCount === "" ? undefined : parsed,
+        unit: trimmedUnit || undefined,
+        perDay: next.perDay ?? item.perDay ?? false,
+      }),
+    );
+  };
+
+  const clear = () => {
+    setCount("");
+    setUnit("");
+    updateData((d) =>
+      setItemAmount(d, placeId, item.id, { count: undefined, unit: undefined, perDay: false }),
+    );
+  };
+
+  const countId = `count-${item.id}`;
+  const unitId = `unit-${item.id}`;
+
+  return (
+    <div id={`amount-${item.id}`} className="mx-1 mb-1 mt-2 space-y-3 rounded-lg bg-orange-50 p-3">
+      <div className="flex items-end gap-3">
+        <div className="w-24">
+          <label htmlFor={countId} className="text-base font-bold">
+            数
+          </label>
+          <input
+            id={countId}
+            value={count}
+            inputMode="numeric"
+            placeholder="例：8"
+            onChange={(e) => setCount(e.target.value)}
+            onBlur={() => save({})}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            className="mt-1 min-h-11 w-full rounded-lg border-2 border-stone-300 bg-white px-2 text-base focus:border-orange-400 focus:outline-none"
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <label htmlFor={unitId} className="text-base font-bold">
+            単位
+          </label>
+          <input
+            id={unitId}
+            value={unit}
+            placeholder="例：枚"
+            onChange={(e) => setUnit(e.target.value)}
+            onBlur={() => save({})}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            className="mt-1 min-h-11 w-full rounded-lg border-2 border-stone-300 bg-white px-2 text-base focus:border-orange-400 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {/* 単位の候補（押すと単位に入る） */}
+      <div className="flex flex-wrap gap-2" role="group" aria-label="単位の候補">
+        {UNIT_CHOICES.map((u) => (
+          <button
+            key={u}
+            type="button"
+            onClick={() => save({ unit: u })}
+            aria-pressed={unit === u}
+            className={`min-h-11 min-w-11 rounded-full border-2 px-3 text-base ${
+              unit === u
+                ? "border-orange-500 bg-orange-500 font-bold text-white"
+                : "border-stone-300 bg-white"
+            }`}
+          >
+            {u}
+          </button>
+        ))}
+      </div>
+
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-base">
+        <input
+          type="checkbox"
+          checked={item.perDay ?? false}
+          onChange={(e) => save({ perDay: e.target.checked })}
+          className="h-6 w-6 shrink-0 accent-orange-500"
+        />
+        <span>
+          1日あたりの数
+          <span className="block text-stone-500">何日分かを、かけ算します</span>
+        </span>
+      </label>
+
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={clear}
+          disabled={!item.count && !item.unit && !item.perDay}
+          className="min-h-11 flex-1 rounded-full border-2 border-stone-300 bg-white text-base font-bold text-stone-700 disabled:border-stone-200 disabled:text-stone-400"
+        >
+          数を消す
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-11 flex-1 rounded-full bg-orange-500 text-base font-bold text-white"
+        >
+          閉じる
+        </button>
+      </div>
+    </div>
   );
 }
 
