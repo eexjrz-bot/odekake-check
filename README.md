@@ -47,7 +47,7 @@ npm run dev   # 開発用サーバーを起動
 家族コードを使わない人は、この準備がなくても今までどおり使えます。
 
 1. Supabase の **SQL Editor** に [supabase/schema.sql](./supabase/schema.sql) を丸ごと貼り付けて **Run** を押す（テーブル・RLS・権限を作る。2回実行しても大丈夫）
-2. プロジェクトの一番上に `.env.local` を作り、次の2つを入れる。本番では Vercel の **Settings → Environment Variables** にも同じものを入れる
+2. `.env.example` をコピーして、プロジェクトの一番上に `.env.local` を作り、次の2つを入れる。本番では Vercel の **Settings → Environment Variables** にも同じものを入れる
 
 | 名前 | 中身 | どこで見るか |
 |---|---|---|
