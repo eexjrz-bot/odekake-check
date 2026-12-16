@@ -6,7 +6,7 @@
 // useSyncExternalStore（React の外にあるデータを画面と同期させるしくみ）を使い、
 // どの画面からでも同じデータを読み書きできるようにしている。
 import { useSyncExternalStore } from "react";
-import { fetchFamily, FamilyApiError, sendChanges } from "./familyApi";
+import { createFamily, fetchFamily, FamilyApiError, sendChanges } from "./familyApi";
 import { EMPTY_DATA } from "./places";
 import { diffData, isEmptyChanges } from "./sync";
 import type { AppData } from "./types";
@@ -143,6 +143,44 @@ export function updateData(fn: (data: AppData) => AppData) {
 /** 保存データを読む。読み込み前（サーバー側・家族のリストの読み込み中）は null */
 export function useAppData(): AppData | null {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
+
+// ---- 家族モード：家族をつくる・家族コード ----
+
+/** 今の家族コード。家族で使っていなければ null、読み込み前（サーバー側）は undefined */
+export function useFamilyCode(): string | null | undefined {
+  return useSyncExternalStore(
+    subscribe,
+    () => {
+      ensureLoaded();
+      return familyCode;
+    },
+    () => undefined,
+  );
+}
+
+/** 家族モードに切り替える。data は、サーバーと同じだとわかっているリスト */
+function enterFamily(code: string, data: AppData) {
+  familyCode = code;
+  cache = data;
+  confirmed = data;
+  writeStorage(FAMILY_CODE_KEY, code);
+  saveFamilyCache();
+  setSyncError(null);
+  notify();
+}
+
+/**
+ * 家族をつくる。今ブラウザにあるリストを、そのまま家族のリストとしてサーバーに引っ越す。
+ * ブラウザの中のリストは消さずに残す（あとで家族から抜けたときに使う）。家族コードを返す
+ */
+export async function createFamilyFromLocal(): Promise<string> {
+  ensureLoaded();
+  if (familyCode) return familyCode;
+  const data: AppData = { ...(cache ?? EMPTY_DATA), setupDone: true };
+  const code = await createFamily(data);
+  enterFamily(code, data);
+  return code;
 }
 
 // ---- 家族モード：サーバーとのやりとり ----

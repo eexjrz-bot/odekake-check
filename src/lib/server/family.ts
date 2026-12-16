@@ -3,28 +3,16 @@ import "server-only";
 // 家族のデータを、Supabase に読み書きする処理（サーバー側だけで使う）。
 import { createHash, randomInt } from "node:crypto";
 import type { AppData } from "@/lib/types";
+import { CODE_CHARS, CODE_LENGTH } from "@/lib/familyCode";
 import { fromRows, type Changes, type ItemRow, type PlaceRow } from "@/lib/sync";
 import { getSupabase } from "./supabase";
 
 // ---- 家族コード ----
 
-/** 家族コードに使う文字（見まちがえやすい 0・O・1・I・L は使わない） */
-const CODE_CHARS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-const CODE_LENGTH = 16;
-
 /** 新しい家族コードを作る（31種類 × 16文字 ≒ 2の79乗通りなので、当てずっぽうでは当たらない） */
 function generateCode(): string {
   let code = "";
   for (let i = 0; i < CODE_LENGTH; i++) code += CODE_CHARS[randomInt(CODE_CHARS.length)];
-  return code;
-}
-
-/** 入力された家族コードを、ハイフン・空白なし・大文字にそろえる。形がおかしければ null */
-export function normalizeCode(raw: string | null): string | null {
-  if (!raw) return null;
-  const code = raw.replace(/[\s-]/g, "").toUpperCase();
-  if (code.length !== CODE_LENGTH) return null;
-  for (const c of code) if (!CODE_CHARS.includes(c)) return null;
   return code;
 }
 

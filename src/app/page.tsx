@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loading } from "@/components/Loading";
 import { progress } from "@/lib/places";
-import { useAppData } from "@/lib/store";
+import { useAppData, useFamilyCode } from "@/lib/store";
 
 export default function Home() {
   const data = useAppData();
+  const familyCode = useFamilyCode();
   const router = useRouter();
 
   // はじめての人は、行き先選びへ
@@ -56,6 +57,13 @@ export default function Home() {
         className="mt-6 flex min-h-14 w-full items-center justify-center rounded-full border-2 border-dashed border-orange-400 bg-white text-lg font-bold text-orange-700 transition active:scale-95"
       >
         ＋ 行き先を追加
+      </Link>
+
+      <Link
+        href="/family"
+        className="mt-8 flex min-h-12 w-full items-center justify-center rounded-full text-base font-bold text-stone-600 transition active:bg-orange-100"
+      >
+        {familyCode ? "👨‍👩‍👧 家族で使っています（招待する）" : "👨‍👩‍👧 家族で使う"}
       </Link>
     </main>
   );

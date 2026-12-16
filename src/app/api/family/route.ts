@@ -1,10 +1,10 @@
 // 家族のリストの読み込み（GET）と、家族をつくる（POST）入り口
+import { normalizeCode } from "@/lib/familyCode";
 import { FAMILY_CODE_HEADER } from "@/lib/sync";
 import {
   createFamily,
   findFamilyId,
   loadFamilyData,
-  normalizeCode,
   parseRows,
 } from "@/lib/server/family";
 import { errorResponse, readJson } from "./respond";

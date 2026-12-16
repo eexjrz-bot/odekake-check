@@ -1,10 +1,10 @@
 // 変わった行き先・持ち物を保存する入り口
+import { normalizeCode } from "@/lib/familyCode";
 import { FAMILY_CODE_HEADER } from "@/lib/sync";
 import {
   applyChanges,
   ConflictError,
   findFamilyId,
-  normalizeCode,
   parseChanges,
 } from "@/lib/server/family";
 import { errorResponse, readJson } from "../respond";
