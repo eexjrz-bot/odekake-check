@@ -24,6 +24,7 @@
 
 - Next.js（App Router）＋ Tailwind CSS
 - データはブラウザの中（localStorage）に保存します。サーバーには何も送りません
+- 家族で使う機能（準備中）は Supabase に保存します。秘密のキーはサーバー側だけで使います（`src/lib/server/supabase.ts`）
 
 ## 動かし方
 
@@ -33,6 +34,22 @@ npm run dev   # 開発用サーバーを起動
 ```
 
 ブラウザで http://localhost:3000 を開きます。
+
+## 家族で使うための準備（Supabase）
+
+家族コードで夫婦が同じリストを使う機能（準備中）は、Supabase（データベースのサービス）に保存します。
+家族コードを使わない人は、この準備がなくても今までどおり使えます。
+
+1. Supabase の **SQL Editor** に [supabase/schema.sql](./supabase/schema.sql) を丸ごと貼り付けて **Run** を押す（テーブル・RLS・権限を作る。2回実行しても大丈夫）
+2. プロジェクトの一番上に `.env.local` を作り、次の2つを入れる。本番では Vercel の **Settings → Environment Variables** にも同じものを入れる
+
+| 名前 | 中身 | どこで見るか |
+|---|---|---|
+| `SUPABASE_URL` | `https://〇〇.supabase.co` だけ（最後に `/rest/v1/` を付けない） | Project Settings → Data API |
+| `SUPABASE_SECRET_KEY` | 秘密のキー（`sb_secret_…`） | Project Settings → API Keys → Secret keys |
+
+- どちらも `NEXT_PUBLIC_` を付けない（付けるとブラウザに送られてしまう）。秘密のキーはサーバー側だけで使う
+- `.env.local` を変えたら、`npm run dev` を動かし直す
 
 ## その他のコマンド
 
