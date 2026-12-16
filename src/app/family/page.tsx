@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { BackLink } from "@/components/BackLink";
 import { Loading } from "@/components/Loading";
 import { formatCode, inviteUrl } from "@/lib/familyCode";
-import { createFamilyFromLocal, useAppData, useFamilyCode } from "@/lib/store";
+import { createFamilyFromLocal, leaveFamily, useAppData, useFamilyCode } from "@/lib/store";
 
 /** 家族で使う（家族をつくる・家族コードと招待の表示） */
 export default function FamilyPage() {
@@ -59,12 +61,21 @@ function CreateFamily() {
           ⚠️ 家族をつくれませんでした。電波のよい所で、もう一度ためしてください。
         </p>
       )}
+
+      <Link
+        href="/join"
+        className="mt-8 flex min-h-12 items-center justify-between gap-2 rounded-2xl border-2 border-stone-200 bg-white px-4 py-2 text-base transition active:scale-[0.98]"
+      >
+        <span>家族コードをもらった人は、こちら</span>
+        <span aria-hidden className="text-stone-400">›</span>
+      </Link>
     </>
   );
 }
 
 /** 家族をつくったあと：家族コード・QR コード・招待リンク */
 function Invite({ code }: { code: string }) {
+  const router = useRouter();
   const [url, setUrl] = useState<string | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -104,6 +115,15 @@ function Invite({ code }: { code: string }) {
     } catch {
       // 送るのをやめたときなどは何もしない
     }
+  };
+
+  const leave = () => {
+    const ok = window.confirm(
+      "このスマホを家族から抜きますか？\n\n家族のリストは、このスマホに出なくなります（家族のスマホには残ります）。このスマホは、家族をつくる・入る前のリストに戻ります。\n\nもう一度入るには、家族コードが必要です。",
+    );
+    if (!ok) return;
+    leaveFamily();
+    router.replace("/");
   };
 
   return (
@@ -154,6 +174,14 @@ function Invite({ code }: { code: string }) {
       <p className="mt-3 rounded-xl bg-amber-50 p-3 leading-relaxed text-amber-950">
         ⚠️ 家族コードや招待リンクを知っている人は、だれでもこのリストを見たり変えたりできます。家族以外には教えないでください。
       </p>
+
+      <button
+        type="button"
+        onClick={leave}
+        className="mt-10 min-h-12 w-full rounded-full border-2 border-red-300 bg-white text-base font-bold text-red-700 transition active:scale-95"
+      >
+        このスマホを家族から抜く
+      </button>
     </>
   );
 }

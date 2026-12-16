@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loading } from "@/components/Loading";
 import { PresetPicker } from "@/components/PresetPicker";
@@ -37,6 +38,14 @@ export default function WelcomePage() {
         <br />
         あとから追加・変更もできます。
       </p>
+
+      <Link
+        href="/join"
+        className="mt-4 flex min-h-12 items-center justify-between gap-2 rounded-2xl border-2 border-stone-200 bg-white px-4 py-2 text-base transition active:scale-[0.98]"
+      >
+        <span>👨‍👩‍👧 家族コードをもらった人は、こちら</span>
+        <span aria-hidden className="text-stone-400">›</span>
+      </Link>
 
       <div className="mt-6">
         <PresetPicker presets={PRESETS} selected={selected} onToggle={toggle} />

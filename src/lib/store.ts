@@ -183,6 +183,31 @@ export async function createFamilyFromLocal(): Promise<string> {
   return code;
 }
 
+/**
+ * 家族コードで家族に入る。家族のリストを読み込めたら、confirm で確かめてから家族モードに切り替える。
+ * 切り替えたら true、やめたら false。家族が見つからないときは FamilyApiError（status 404）を投げる
+ */
+export async function joinFamily(code: string, confirm: () => boolean): Promise<boolean> {
+  const data = await fetchFamily(code);
+  if (!confirm()) return false;
+  enterFamily(code, data);
+  return true;
+}
+
+/**
+ * 家族から抜ける。このスマホから家族コードと家族のリストの控えを消し、
+ * 家族をつくる前の、ブラウザの中のリストに戻す（サーバーの家族のリストは消さない）
+ */
+export function leaveFamily() {
+  familyCode = null;
+  writeStorage(FAMILY_CODE_KEY, null);
+  writeStorage(FAMILY_CACHE_KEY, null);
+  cache = loadLocal();
+  confirmed = null;
+  setSyncError(null);
+  notify();
+}
+
 // ---- 家族モード：サーバーとのやりとり ----
 
 /** 画面に出す、保存・読み込みのエラー（なければ null） */
@@ -229,12 +254,16 @@ function flush(): Promise<void> {
 async function doFlush() {
   // 送っているあいだに、さらに変わったら、続けて送る
   while (familyCode && cache && confirmed && cache !== confirmed) {
+    const code = familyCode;
     const target = cache;
     const changes = diffData(confirmed, target);
     if (!isEmptyChanges(changes)) {
       try {
-        await sendChanges(familyCode, changes);
+        await sendChanges(code, changes);
+        // 送っているあいだに家族から抜けた・別の家族に入ったときは、ここでやめる
+        if (familyCode !== code) return;
       } catch (e) {
+        if (familyCode !== code) return;
         if (e instanceof FamilyApiError && e.status === 409) {
           // ほかの人の変更と重なった（相手が先に行き先を消したなど）。
           // まだ送っていない変更はあきらめ、サーバーの最新に合わせる
