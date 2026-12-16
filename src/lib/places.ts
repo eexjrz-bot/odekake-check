@@ -121,6 +121,39 @@ export function setItemAmount(
   );
 }
 
+/** 何日分か選べる範囲 */
+export const MIN_DAYS = 1;
+export const MAX_DAYS = 30;
+
+/** 何日分か（設定していなければ 1 日） */
+export function daysOf(place: Place): number {
+  return place.days ?? MIN_DAYS;
+}
+
+/** 「1日あたり」の持ち物があるか（あるときだけ「何日？」を出す） */
+export function hasPerDayItem(place: Place): boolean {
+  return place.items.some((i) => i.count && i.perDay);
+}
+
+export function setDays(data: AppData, placeId: string, days: number): AppData {
+  const clamped = Math.min(MAX_DAYS, Math.max(MIN_DAYS, Math.round(days)));
+  return updatePlace(data, placeId, (p) => ({ ...p, days: clamped }));
+}
+
+/**
+ * 持っていく数の表示。例：{ total: "24枚", detail: "8枚 × 3日" }。
+ * 1日あたりでない物は detail なし。数がなければ null
+ */
+export function amountText(item: Item, days: number): { total: string; detail?: string } | null {
+  const unitAmount = unitAmountText(item);
+  if (!item.count || !unitAmount) return null;
+  if (!item.perDay) return { total: unitAmount };
+  return {
+    total: `${item.count * days}${item.unit ?? ""}`,
+    detail: `${unitAmount} × ${days}日`,
+  };
+}
+
 // ---- 行き先の追加（F-06） ----
 
 /**

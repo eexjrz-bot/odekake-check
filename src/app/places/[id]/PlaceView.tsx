@@ -6,7 +6,17 @@ import { BackLink } from "@/components/BackLink";
 import { ItemEditor } from "@/components/ItemEditor";
 import { Loading } from "@/components/Loading";
 import { DeletePlaceButton, PlaceNameEditor } from "@/components/PlaceSettings";
-import { progress, resetChecks, toggleItem } from "@/lib/places";
+import {
+  amountText,
+  daysOf,
+  hasPerDayItem,
+  MAX_DAYS,
+  MIN_DAYS,
+  progress,
+  resetChecks,
+  setDays,
+  toggleItem,
+} from "@/lib/places";
 import { updateData, useAppData } from "@/lib/store";
 import type { Place } from "@/lib/types";
 
@@ -73,6 +83,7 @@ function PlaceScreen({ id, startEditing }: { id: string; startEditing: boolean }
 /** チェックする画面（進み具合・持ち物・リセット） */
 function CheckList({ place }: { place: Place }) {
   const { done, total } = progress(place);
+  const days = daysOf(place);
   const allDone = total > 0 && done === total;
 
   if (total === 0) {
@@ -85,6 +96,9 @@ function CheckList({ place }: { place: Place }) {
 
   return (
     <>
+      {/* 何日分か（1日あたりの持ち物があるときだけ） */}
+      {hasPerDayItem(place) && <DaysStepper placeId={place.id} days={days} />}
+
       {/* 進み具合 */}
       <div className="mt-4" aria-live="polite">
         {allDone ? (
@@ -132,7 +146,8 @@ function CheckList({ place }: { place: Place }) {
               >
                 ✓
               </span>
-              <span className={item.checked ? "line-through" : ""}>{item.name}</span>
+              <span className={`flex-1 ${item.checked ? "line-through" : ""}`}>{item.name}</span>
+              <Amount text={amountText(item, days)} />
             </button>
           </li>
         ))}
@@ -147,5 +162,52 @@ function CheckList({ place }: { place: Place }) {
         ↺ 次のお出かけ用にリセット
       </button>
     </>
+  );
+}
+
+/** 持っていく数（例：「24枚」と、その下に「8枚 × 3日」） */
+function Amount({ text }: { text: ReturnType<typeof amountText> }) {
+  if (!text) return null;
+  return (
+    <span className="shrink-0 text-right leading-tight">
+      <span className="block font-bold">{text.total}</span>
+      {text.detail && <span className="block text-base text-stone-500">（{text.detail}）</span>}
+    </span>
+  );
+}
+
+/** 「何日？ [−] 3日 [＋]」 */
+function DaysStepper({ placeId, days }: { placeId: string; days: number }) {
+  const change = (next: number) => updateData((d) => setDays(d, placeId, next));
+  const buttonClass =
+    "flex h-12 w-12 items-center justify-center rounded-full border-2 border-stone-300 bg-white text-2xl font-bold transition active:scale-95 disabled:border-stone-200 disabled:text-stone-300";
+
+  return (
+    <div className="mt-4 flex items-center justify-between rounded-2xl bg-white p-3">
+      <p className="text-lg font-bold">何日？</p>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => change(days - 1)}
+          disabled={days <= MIN_DAYS}
+          aria-label="1日へらす"
+          className={buttonClass}
+        >
+          −
+        </button>
+        <p className="min-w-14 text-center text-xl font-bold" aria-live="polite">
+          {days}日
+        </p>
+        <button
+          type="button"
+          onClick={() => change(days + 1)}
+          disabled={days >= MAX_DAYS}
+          aria-label="1日ふやす"
+          className={buttonClass}
+        >
+          ＋
+        </button>
+      </div>
+    </div>
   );
 }
