@@ -107,8 +107,8 @@ function getServerSnapshot(): AppData | null {
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  // 家族モードなら、画面を開いたときにサーバーから最新を読み込む
-  if (listeners.size === 1) void refreshFromServer();
+  // 画面を開いたら、家族モードの自動の読み込みを始める
+  if (listeners.size === 1) startAutoRefresh();
   // 別のタブで変わったときも反映する
   const onStorage = (e: StorageEvent) => {
     if (e.key === STORAGE_KEY || e.key === FAMILY_CODE_KEY || e.key === FAMILY_CACHE_KEY) {
@@ -121,6 +121,7 @@ function subscribe(listener: () => void) {
   return () => {
     listeners.delete(listener);
     window.removeEventListener("storage", onStorage);
+    if (listeners.size === 0) stopAutoRefresh();
   };
 }
 
@@ -303,15 +304,73 @@ async function loadLatest() {
   notify();
 }
 
+let refreshing: Promise<void> | null = null;
+
 /**
  * 家族モードのとき、まだ送っていない変更を送ってから、サーバーの最新を読み込む。
- * 保存できなかったときの「もう一度」ボタンからも呼ぶ
+ * 自動の読み込みと、保存できなかったときの「もう一度」ボタンから呼ぶ（同時には1つだけ動かす）
  */
-export async function refreshFromServer() {
+export function refreshFromServer(): Promise<void> {
+  refreshing ??= doRefresh().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+async function doRefresh() {
   ensureLoaded();
   if (!familyCode) return;
   await flush();
   // 送れていない変更があるうちは、サーバーの古い状態で上書きしない
   if (cache && confirmed && cache !== confirmed) return;
   await loadLatest();
+}
+
+// ---- 家族モード：自動の読み込み ----
+// 画面が見えているあいだは5秒ごとに最新を読み込む。
+// 別のタブやアプリにいるあいだは止め、戻ってきたらすぐに読み込む。
+
+/** 自動で読み込む間隔（ミリ秒） */
+const AUTO_REFRESH_MS = 5000;
+let refreshTimer: ReturnType<typeof setInterval> | null = null;
+
+/** 家族モードのときだけ読み込む（家族コードがない人は、サーバーに何も送らない） */
+function refreshIfFamily() {
+  if (familyCode) void refreshFromServer();
+}
+
+function startTimer() {
+  stopTimer();
+  if (document.visibilityState !== "visible") return;
+  refreshTimer = setInterval(refreshIfFamily, AUTO_REFRESH_MS);
+}
+
+function stopTimer() {
+  if (refreshTimer !== null) clearInterval(refreshTimer);
+  refreshTimer = null;
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState === "visible") {
+    // 戻ってきたら、すぐに最新にしてから、また5秒ごとに戻す
+    refreshIfFamily();
+    startTimer();
+  } else {
+    stopTimer();
+  }
+}
+
+function startAutoRefresh() {
+  ensureLoaded();
+  refreshIfFamily();
+  startTimer();
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  // 電波が戻ったときも、すぐに読み込む（送れていなかった変更もここで送る）
+  window.addEventListener("online", refreshIfFamily);
+}
+
+function stopAutoRefresh() {
+  stopTimer();
+  document.removeEventListener("visibilitychange", onVisibilityChange);
+  window.removeEventListener("online", refreshIfFamily);
 }
