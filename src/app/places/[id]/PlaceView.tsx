@@ -11,15 +11,16 @@ import { ShareReadyButton } from "@/components/ShareReadyButton";
 import { BagEditor, DeletePlaceButton, PlaceNameEditor } from "@/components/PlaceSettings";
 import {
   amountText,
-  daysOf,
-  hasPerDayItem,
-  MAX_DAYS,
-  MIN_DAYS,
+  hasMultipliedItem,
+  MAX_NIGHTS,
+  MIN_NIGHTS,
+  nightsOf,
   progress,
   resetChecks,
-  setDays,
   setLastClear,
+  setNights,
   toggleItem,
+  tripText,
 } from "@/lib/places";
 import { currentAuthor } from "@/lib/device";
 import { updateData, useAppData } from "@/lib/store";
@@ -89,6 +90,8 @@ function PlaceScreen({ id, startEditing }: { id: string; startEditing: boolean }
               {place.bag}
             </p>
           )}
+          {/* 何泊か（1日あたり・1泊あたりの持ち物があるときだけ。気づきやすいように、バッグのすぐ下に出す） */}
+          {hasMultipliedItem(place) && <NightsStepper placeId={place.id} nights={nightsOf(place)} />}
           <MemoCard place={place} />
           <CheckList place={place} />
         </>
@@ -100,7 +103,7 @@ function PlaceScreen({ id, startEditing }: { id: string; startEditing: boolean }
 /** チェックする画面（進み具合・持ち物・リセット） */
 function CheckList({ place }: { place: Place }) {
   const { done, total } = progress(place);
-  const days = daysOf(place);
+  const nights = nightsOf(place);
   const allDone = total > 0 && done === total;
   // クリア画面（出していないときは null）
   const [celebration, setCelebration] = useState<{ total: number } | null>(null);
@@ -132,9 +135,6 @@ function CheckList({ place }: { place: Place }) {
 
   return (
     <>
-      {/* 何日分か（1日あたりの持ち物があるときだけ） */}
-      {hasPerDayItem(place) && <DaysStepper placeId={place.id} days={days} />}
-
       {/* 進み具合 */}
       <div className="mt-4" aria-live="polite">
         {allDone ? (
@@ -187,7 +187,7 @@ function CheckList({ place }: { place: Place }) {
                 ✓
               </span>
               <span className={`flex-1 ${item.checked ? "line-through" : ""}`}>{item.name}</span>
-              <Amount text={amountText(item, days)} />
+              <Amount text={amountText(item, nights)} />
             </button>
           </li>
         ))}
@@ -230,38 +230,44 @@ function Amount({ text }: { text: ReturnType<typeof amountText> }) {
   );
 }
 
-/** 「何日？ [−] 3日 [＋]」 */
-function DaysStepper({ placeId, days }: { placeId: string; days: number }) {
-  const change = (next: number) => updateData((d) => setDays(d, placeId, next));
+/** 「🌙 何泊？ [−] 2泊3日 [＋]」。0泊は「日帰り」 */
+function NightsStepper({ placeId, nights }: { placeId: string; nights: number }) {
+  const change = (next: number) => updateData((d) => setNights(d, placeId, next));
   const buttonClass =
-    "flex h-12 w-12 items-center justify-center rounded-full border-2 border-stone-300 bg-white text-2xl font-bold transition active:scale-95 disabled:border-stone-200 disabled:text-stone-300";
+    "flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-orange-400 bg-white text-3xl font-bold text-orange-700 transition active:scale-95 disabled:border-stone-200 disabled:text-stone-300";
 
   return (
-    <div className="mt-4 flex items-center justify-between rounded-2xl bg-white p-3">
-      <p className="text-lg font-bold">何日？</p>
-      <div className="flex items-center gap-3">
+    <section
+      aria-label="何泊するか"
+      className="mt-3 rounded-2xl border-2 border-orange-300 bg-orange-50 px-4 py-3"
+    >
+      <p className="text-lg font-bold">
+        <span aria-hidden>🌙 </span>何泊？
+      </p>
+      <div className="mt-2 flex items-center gap-3">
         <button
           type="button"
-          onClick={() => change(days - 1)}
-          disabled={days <= MIN_DAYS}
-          aria-label="1日へらす"
+          onClick={() => change(nights - 1)}
+          disabled={nights <= MIN_NIGHTS}
+          aria-label="1泊へらす"
           className={buttonClass}
         >
           −
         </button>
-        <p className="min-w-14 text-center text-xl font-bold" aria-live="polite">
-          {days}日
+        <p className="flex-1 text-center text-2xl font-black" aria-live="polite">
+          {tripText(nights)}
         </p>
         <button
           type="button"
-          onClick={() => change(days + 1)}
-          disabled={days >= MAX_DAYS}
-          aria-label="1日ふやす"
+          onClick={() => change(nights + 1)}
+          disabled={nights >= MAX_NIGHTS}
+          aria-label="1泊ふやす"
           className={buttonClass}
         >
           ＋
         </button>
       </div>
-    </div>
+      <p className="mt-1 text-base text-stone-600">おむつなどの数が、泊数に合わせて変わります。</p>
+    </section>
   );
 }

@@ -15,6 +15,7 @@ create table if not exists places (
   id text not null,
   name text not null,
   icon text not null,
+  -- 何日分か（＝泊数＋1。日帰りは 1）。画面では「2泊3日」のように泊数で出す
   days int not null default 1 check (days between 1 and 30),
   position int not null default 0,
   primary key (family_id, id)
@@ -40,6 +41,9 @@ create table if not exists items (
 
 -- 行き先に入れるバッグ（例：青いリュック）
 alter table places add column if not exists bag text check (char_length(bag) between 1 and 30);
+
+-- 持ち物の「1泊あたり」（泊数分をかけ算する。per_day＝1日あたり＝泊数＋1日分 とは同時に true にしない）
+alter table items add column if not exists per_night boolean not null default false;
 
 -- 行き先ごとの、家族へのメモ（行き先1つにつき1行）。
 -- places とは別のテーブルにして、メモとほかの変更が重なっても、互いに上書きしないようにしている

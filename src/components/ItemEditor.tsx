@@ -22,6 +22,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   addItem,
+  amountPer,
+  type AmountPer,
   removeItems,
   renameItem,
   reorderItem,
@@ -231,7 +233,7 @@ function ItemRow({
                 : "border-stone-300 bg-white text-stone-600"
           }`}
         >
-          {unitAmountText(item) ? `${unitAmountText(item)}${item.perDay ? "/日" : ""}` : "数"}
+          {unitAmountText(item) ? `${unitAmountText(item)}${PER_SUFFIX[amountPer(item)]}` : "数"}
         </button>
         {/* 持ち手（ここをつまむ・長押しすると動かせる） */}
         <button
@@ -252,12 +254,23 @@ function ItemRow({
   );
 }
 
+/** 「数」ボタンに出す、かけ方のしるし（例：8枚/日、1枚/泊） */
+const PER_SUFFIX: Record<AmountPer, string> = { none: "", day: "/日", night: "/泊" };
+
+/** 数のかけ方の選び肢 */
+const PER_CHOICES: { value: AmountPer; label: string; note: string }[] = [
+  { value: "none", label: "かけ算しない", note: "何泊でも同じ数（例：母子手帳 1冊）" },
+  { value: "day", label: "1日あたり", note: "泊数＋1日分をかける（例：おむつ 8枚 × 3日）" },
+  { value: "night", label: "1泊あたり", note: "泊数分をかける（例：パジャマ 1枚 × 2泊）" },
+];
+
 /** 「8枚（1日あたり）」のような、読み上げ用の説明 */
 function amountSummary(item: Item) {
-  return `${unitAmountText(item)}${item.perDay ? "（1日あたり）" : ""}`;
+  const per = PER_CHOICES.find((c) => c.value === amountPer(item));
+  return `${unitAmountText(item)}${per && per.value !== "none" ? `（${per.label}）` : ""}`;
 }
 
-/** 数・単位・1日あたりの入力欄 */
+/** 数・単位・数のかけ方（1日あたり・1泊あたり）の入力欄 */
 function AmountEditor({
   placeId,
   item,
@@ -270,7 +283,7 @@ function AmountEditor({
   const [count, setCount] = useState(item.count ? String(item.count) : "");
   const [unit, setUnit] = useState(item.unit ?? "");
 
-  const save = (next: { count?: string; unit?: string; perDay?: boolean }) => {
+  const save = (next: { count?: string; unit?: string; per?: AmountPer }) => {
     // 全角の数字も受け付ける
     const rawCount = (next.count ?? count).replace(/[０-９]/g, (c) =>
       String.fromCharCode(c.charCodeAt(0) - 0xfee0),
@@ -289,7 +302,7 @@ function AmountEditor({
       setItemAmount(d, placeId, item.id, {
         count: rawCount === "" ? undefined : parsed,
         unit: trimmedUnit || undefined,
-        perDay: next.perDay ?? item.perDay ?? false,
+        per: next.per ?? amountPer(item),
       }),
     );
   };
@@ -298,7 +311,7 @@ function AmountEditor({
     setCount("");
     setUnit("");
     updateData((d) =>
-      setItemAmount(d, placeId, item.id, { count: undefined, unit: undefined, perDay: false }),
+      setItemAmount(d, placeId, item.id, { count: undefined, unit: undefined, per: "none" }),
     );
   };
 
@@ -358,24 +371,32 @@ function AmountEditor({
         ))}
       </div>
 
-      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-base">
-        <input
-          type="checkbox"
-          checked={item.perDay ?? false}
-          onChange={(e) => save({ perDay: e.target.checked })}
-          className="h-6 w-6 shrink-0 accent-orange-500"
-        />
-        <span>
-          1日あたりの数
-          <span className="block text-stone-500">何日分かを、かけ算します</span>
-        </span>
-      </label>
+      <fieldset>
+        <legend className="text-base font-bold">何泊かに合わせて、かけ算する？</legend>
+        <div className="mt-1 space-y-1">
+          {PER_CHOICES.map((c) => (
+            <label key={c.value} className="flex min-h-11 cursor-pointer items-center gap-3 text-base">
+              <input
+                type="radio"
+                name={`per-${item.id}`}
+                checked={amountPer(item) === c.value}
+                onChange={() => save({ per: c.value })}
+                className="h-6 w-6 shrink-0 accent-orange-500"
+              />
+              <span>
+                <span className="font-bold">{c.label}</span>
+                <span className="block text-stone-500">{c.note}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
 
       <div className="flex gap-2">
         <button
           type="button"
           onClick={clear}
-          disabled={!item.count && !item.unit && !item.perDay}
+          disabled={!item.count && !item.unit && amountPer(item) === "none"}
           className="min-h-11 flex-1 rounded-full border-2 border-stone-300 bg-white text-base font-bold text-stone-700 disabled:border-stone-200 disabled:text-stone-400"
         >
           数を消す

@@ -88,6 +88,9 @@ function isItemRow(v: unknown): v is ItemRow {
     (v.count === null || isIntIn(v.count, 1, 999)) &&
     (v.unit === null || isText(v.unit, 20)) &&
     typeof v.perDay === "boolean" &&
+    // 今までの画面から送られてくるときは perNight がないので、なしでも受け付ける
+    (v.perNight === undefined || typeof v.perNight === "boolean") &&
+    !(v.perDay && v.perNight) &&
     isIntIn(v.position, 0, MAX_POSITION)
   );
 }
@@ -143,6 +146,12 @@ function arrayOf<T>(v: unknown, max: number, check: (x: unknown) => x is T): T[]
  */
 const withBag = (p: PlaceRow): PlaceRow => ({ ...p, bag: p.bag ?? null });
 
+/**
+ * perNight がない（今までの画面から送られてきた）持ち物は、「1泊あたり」ではないものとしてそろえる。
+ * 古い画面を開いたままの人が持ち物を変えると、その持ち物の「1泊あたり」は外れる（開き直せば直る）
+ */
+const withNight = (i: ItemRow): ItemRow => ({ ...i, perNight: i.perNight ?? false });
+
 /** 家族をつくるときに送られてくるリスト。おかしければ null */
 export function parseRows(body: unknown): Rows | null {
   if (!isObject(body)) return null;
@@ -156,7 +165,13 @@ export function parseRows(body: unknown): Rows | null {
   const placeIds = new Set(body.places.map((p) => p.id));
   const inPlace = (r: { placeId: string }) => placeIds.has(r.placeId);
   if (!body.items.every(inPlace) || !memos.every(inPlace) || !clears.every(inPlace)) return null;
-  return { places: body.places.map(withBag), items: body.items, memos, clears, shopping };
+  return {
+    places: body.places.map(withBag),
+    items: body.items.map(withNight),
+    memos,
+    clears,
+    shopping,
+  };
 }
 
 /** 変わったところとして送られてくる値。おかしければ null */
@@ -179,7 +194,11 @@ export function parseChanges(body: unknown): Changes | null {
   if (required.some((v) => v === undefined)) return null;
   if (Object.values(c).some((v) => v === null)) return null;
   const changes = c as Changes;
-  return { ...changes, upsertPlaces: changes.upsertPlaces.map(withBag) };
+  return {
+    ...changes,
+    upsertPlaces: changes.upsertPlaces.map(withBag),
+    upsertItems: changes.upsertItems.map(withNight),
+  };
 }
 
 // ---- データベースとの読み書き ----
@@ -203,6 +222,7 @@ const itemToDb = (familyId: string, i: ItemRow) => ({
   count: i.count,
   unit: i.unit,
   per_day: i.perDay,
+  per_night: i.perNight,
   position: i.position,
 });
 
@@ -245,7 +265,7 @@ export async function loadFamilyData(familyId: string): Promise<AppData> {
     sb.from("places").select("id, name, icon, days, bag, position").eq("family_id", familyId),
     sb
       .from("items")
-      .select("id, place_id, name, checked, count, unit, per_day, position")
+      .select("id, place_id, name, checked, count, unit, per_day, per_night, position")
       .eq("family_id", familyId),
     sb
       .from("place_memos")
@@ -268,6 +288,7 @@ export async function loadFamilyData(familyId: string): Promise<AppData> {
       count: i.count,
       unit: i.unit,
       perDay: i.per_day,
+      perNight: i.per_night,
       position: i.position,
     })),
     memos: memos.data!.map((m) => ({

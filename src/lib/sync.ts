@@ -21,6 +21,7 @@ export type ItemRow = {
   count: number | null;
   unit: string | null;
   perDay: boolean;
+  perNight: boolean;
   position: number;
 };
 
@@ -101,6 +102,7 @@ function itemRow(item: Item, placeId: string, position: number): ItemRow {
     count: item.count ?? null,
     unit: item.unit ?? null,
     perDay: item.perDay ?? false,
+    perNight: item.perNight ?? false,
     position,
   };
 }
@@ -181,6 +183,7 @@ export function fromRows(rows: Rows): AppData {
             ...(i.count !== null && { count: i.count }),
             ...(i.unit !== null && { unit: i.unit }),
             perDay: i.perDay,
+            perNight: i.perNight,
           })),
       };
     }),

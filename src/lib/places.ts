@@ -114,53 +114,73 @@ export function renameItem(
 /** 数の単位の候補 */
 export const UNIT_CHOICES = ["枚", "個", "食分", "本"];
 
-/** 1回分（1日あたりの物は1日分）の数を「8枚」のような文字にする。数がなければ null */
+/** 1回分（1日あたり・1泊あたりの物は1日分・1泊分）の数を「8枚」のような文字にする。数がなければ null */
 export function unitAmountText(item: Item): string | null {
   return item.count ? `${item.count}${item.unit ?? ""}` : null;
 }
 
-/** 持ち物の数・単位・1日あたりを書きかえる。count を undefined にすると数の設定を消す */
+/** 数のかけ方：かけ算しない・1日あたり（泊数＋1日分）・1泊あたり（泊数分） */
+export type AmountPer = "none" | "day" | "night";
+
+export function amountPer(item: Item): AmountPer {
+  if (item.perNight) return "night";
+  if (item.perDay) return "day";
+  return "none";
+}
+
+/** 持ち物の数・単位・数のかけ方を書きかえる。count を undefined にすると数の設定を消す */
 export function setItemAmount(
   data: AppData,
   placeId: string,
   itemId: string,
-  amount: Pick<Item, "count" | "unit" | "perDay">,
+  amount: Pick<Item, "count" | "unit"> & { per: AmountPer },
 ): AppData {
+  const { per, ...rest } = amount;
   return updateItems(data, placeId, (items) =>
-    items.map((i) => (i.id === itemId ? { ...i, ...amount } : i)),
+    items.map((i) =>
+      i.id === itemId ? { ...i, ...rest, perDay: per === "day", perNight: per === "night" } : i,
+    ),
   );
 }
 
-/** 何日分か選べる範囲 */
-export const MIN_DAYS = 1;
-export const MAX_DAYS = 30;
+/** 泊数の範囲（0 は日帰り。保存する日数は 1〜30 日） */
+export const MIN_NIGHTS = 0;
+export const MAX_NIGHTS = 29;
 
-/** 何日分か（設定していなければ 1 日） */
-export function daysOf(place: Place): number {
-  return place.days ?? MIN_DAYS;
+/** 何泊か（設定していなければ日帰り＝0泊） */
+export function nightsOf(place: Place): number {
+  return Math.max(MIN_NIGHTS, (place.days ?? 1) - 1);
 }
 
-/** 「1日あたり」の持ち物があるか（あるときだけ「何日？」を出す） */
-export function hasPerDayItem(place: Place): boolean {
-  return place.items.some((i) => i.count && i.perDay);
+/** 「2泊3日」のような表示。0泊は「日帰り」 */
+export function tripText(nights: number): string {
+  return nights === 0 ? "日帰り" : `${nights}泊${nights + 1}日`;
 }
 
-export function setDays(data: AppData, placeId: string, days: number): AppData {
-  const clamped = Math.min(MAX_DAYS, Math.max(MIN_DAYS, Math.round(days)));
-  return updatePlace(data, placeId, (p) => ({ ...p, days: clamped }));
+/** 「1日あたり」「1泊あたり」の持ち物があるか（あるときだけ「何泊？」を出す） */
+export function hasMultipliedItem(place: Place): boolean {
+  return place.items.some((i) => i.count && amountPer(i) !== "none");
+}
+
+/** 泊数を変える。保存は日数（泊数＋1）で行う */
+export function setNights(data: AppData, placeId: string, nights: number): AppData {
+  const clamped = Math.min(MAX_NIGHTS, Math.max(MIN_NIGHTS, Math.round(nights)));
+  return updatePlace(data, placeId, (p) => ({ ...p, days: clamped + 1 }));
 }
 
 /**
- * 持っていく数の表示。例：{ total: "24枚", detail: "8枚 × 3日" }。
- * 1日あたりでない物は detail なし。数がなければ null
+ * 持っていく数の表示。例：{ total: "24枚", detail: "8枚 × 3日" }、{ total: "2枚", detail: "1枚 × 2泊" }。
+ * かけ算しない物は detail なし。数がなければ null
  */
-export function amountText(item: Item, days: number): { total: string; detail?: string } | null {
+export function amountText(item: Item, nights: number): { total: string; detail?: string } | null {
   const unitAmount = unitAmountText(item);
   if (!item.count || !unitAmount) return null;
-  if (!item.perDay) return { total: unitAmount };
+  const per = amountPer(item);
+  if (per === "none") return { total: unitAmount };
+  const times = per === "day" ? nights + 1 : nights;
   return {
-    total: `${item.count * days}${item.unit ?? ""}`,
-    detail: `${unitAmount} × ${days}日`,
+    total: `${item.count * times}${item.unit ?? ""}`,
+    detail: `${unitAmount} × ${times}${per === "day" ? "日" : "泊"}`,
   };
 }
 
@@ -182,7 +202,13 @@ export function createPlace(
     // バッグも引き継ぐ（メモ・クリアの記録は、その行き先だけのものなので引き継がない）
     ...(base?.bag && { bag: base.bag }),
     items: base
-      ? base.items.map((i) => ({ ...newItem(i.name), count: i.count, unit: i.unit, perDay: i.perDay }))
+      ? base.items.map((i) => ({
+          ...newItem(i.name),
+          count: i.count,
+          unit: i.unit,
+          perDay: i.perDay,
+          perNight: i.perNight,
+        }))
       : [],
   };
   return { data: { ...data, places: [...data.places, place] }, id: place.id };
