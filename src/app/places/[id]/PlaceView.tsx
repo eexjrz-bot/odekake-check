@@ -20,7 +20,7 @@ import {
   setLastClear,
   toggleItem,
 } from "@/lib/places";
-import { currentAuthor, recordClear } from "@/lib/device";
+import { currentAuthor } from "@/lib/device";
 import { updateData, useAppData } from "@/lib/store";
 import type { Item, Place } from "@/lib/types";
 
@@ -102,7 +102,7 @@ function CheckList({ place }: { place: Place }) {
   const days = daysOf(place);
   const allDone = total > 0 && done === total;
   // クリア画面（出していないときは null）
-  const [celebration, setCelebration] = useState<{ total: number; firstTime: boolean } | null>(null);
+  const [celebration, setCelebration] = useState<{ total: number } | null>(null);
 
   const toggle = (item: Item) => {
     // 自分のタップで全部そろったときだけクリアにする（開いたときにそろっていた・相手のチェックでそろったときは出さない）
@@ -117,7 +117,7 @@ function CheckList({ place }: { place: Place }) {
       return setLastClear(next, place.id, currentAuthor());
     });
     if (result.clearedTotal > 0) {
-      setCelebration({ total: result.clearedTotal, firstTime: recordClear(place.id) });
+      setCelebration({ total: result.clearedTotal });
     }
   };
 
@@ -201,7 +201,6 @@ function CheckList({ place }: { place: Place }) {
         <ClearCelebration
           placeName={place.name}
           total={celebration.total}
-          firstTime={celebration.firstTime}
           onClose={() => setCelebration(null)}
         />
       )}

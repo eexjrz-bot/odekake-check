@@ -5,7 +5,6 @@
 // - id：端末ごとのしるし。「相手が書いたか」を見分けるのに使う（2人とも「ママ」でも見分けられる）
 // - name：この端末の名前（ママ・パパなど）。メモなどに「パパからのメモ」と出すのに使う
 // - seenMemos：どの行き先の、どのメモを読んだか（「わかった」を押したか）
-// - clearedPlaces：このスマホでクリアしたことがある行き先（「🏅 実績解除」に使う）
 import { useSyncExternalStore } from "react";
 import { newId } from "./places";
 import type { Author, Memo } from "./types";
@@ -23,8 +22,6 @@ export type DeviceData = {
   name: string;
   /** 読んだメモ。行き先の id → 読んだメモの updatedAt */
   seenMemos?: Record<string, string>;
-  /** このスマホでクリアしたことがある行き先の id */
-  clearedPlaces?: string[];
 };
 
 let device: DeviceData | null = null;
@@ -114,17 +111,6 @@ export function isNewMemo(
   if (!memo || !device || !inFamily) return false;
   if (memo.by.deviceId === device.id) return false;
   return device.seenMemos?.[placeId] !== memo.updatedAt;
-}
-
-/**
- * この行き先をクリアしたことを覚える。
- * このスマホで、はじめてクリアした行き先なら true（「🏅 実績解除」を出す）
- */
-export function recordClear(placeId: string): boolean {
-  const cleared = getSnapshot().clearedPlaces ?? [];
-  if (cleared.includes(placeId)) return false;
-  update((d) => ({ ...d, clearedPlaces: [...cleared, placeId] }));
-  return true;
 }
 
 /** 画面に出す名前（付けていなければ「家族」） */

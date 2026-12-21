@@ -30,13 +30,10 @@ const CONFETTI = Array.from({ length: CONFETTI_COUNT }, (_, i) => ({
 export function ClearCelebration({
   placeName,
   total,
-  firstTime,
   onClose,
 }: {
   placeName: string;
   total: number;
-  /** このスマホで、はじめてクリアした行き先か（「🏅 実績解除」を出す） */
-  firstTime: boolean;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -123,16 +120,6 @@ export function ClearCelebration({
           </p>
           <p className="text-base font-bold">ぜんぶ そろった！</p>
         </div>
-
-        {firstTime && (
-          <div
-            className="mx-auto mt-4 w-64 animate-[pop_0.4s_ease-out_both] rounded-2xl border-4 border-yellow-300 bg-amber-900 px-4 py-3 text-white shadow-lg motion-reduce:animate-none"
-            style={{ animationDelay: "1.6s" }}
-          >
-            <p className="text-xl font-black">🏅 実績解除</p>
-            <p className="mt-1 text-base">はじめて「{placeName}」をクリア！</p>
-          </div>
-        )}
       </div>
 
       {/* 残り時間 */}
