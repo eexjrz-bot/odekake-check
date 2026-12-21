@@ -169,6 +169,8 @@ export function createPlace(
     id: newId(),
     name: input.name,
     icon: input.icon,
+    // バッグも引き継ぐ（メモ・クリアの記録は、その行き先だけのものなので引き継がない）
+    ...(base?.bag && { bag: base.bag }),
     items: base
       ? base.items.map((i) => ({ ...newItem(i.name), count: i.count, unit: i.unit, perDay: i.perDay }))
       : [],
@@ -180,6 +182,19 @@ export function createPlace(
 
 export function renamePlace(data: AppData, placeId: string, name: string): AppData {
   return updatePlace(data, placeId, (p) => ({ ...p, name }));
+}
+
+/** バッグの名前の長さの上限 */
+export const MAX_BAG_LENGTH = 30;
+
+/** 入れるバッグを書きかえる。空にするとバッグの設定をなくす */
+export function setBag(data: AppData, placeId: string, bag: string): AppData {
+  const trimmed = bag.trim().slice(0, MAX_BAG_LENGTH);
+  return updatePlace(data, placeId, (p) => {
+    const next: Place = { ...p, bag: trimmed };
+    if (!trimmed) delete next.bag;
+    return next;
+  });
 }
 
 export function deletePlace(data: AppData, placeId: string): AppData {

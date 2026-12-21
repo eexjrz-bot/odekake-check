@@ -59,8 +59,9 @@ export default function NewPlacePage() {
       label: `${p.name}の持ち物を使う`,
       icon: p.icon,
       items: p.items.map((i) => i.name),
+      bag: p.bag,
     })),
-    { id: NONE, label: "使わない（自分で全部入れる）", icon: "✏️", items: [] as string[] },
+    { id: NONE, label: "使わない（自分で全部入れる）", icon: "✏️", items: [] as string[], bag: undefined },
   ];
 
   return (
@@ -150,7 +151,7 @@ export default function NewPlacePage() {
                       <span className="text-stone-500">{c.items.length}個</span>
                     )}
                   </button>
-                  {isOn && c.id !== NONE && <CopyPreview items={c.items} />}
+                  {isOn && c.id !== NONE && <CopyPreview items={c.items} bag={c.bag} />}
                 </div>
               );
             })}
@@ -177,12 +178,14 @@ export default function NewPlacePage() {
 const PREVIEW_COUNT = 8;
 
 /** コピーされる持ち物を、先に少しだけ見せる */
-function CopyPreview({ items }: { items: string[] }) {
+function CopyPreview({ items, bag }: { items: string[]; bag?: string }) {
+  const bagNote = bag && <p className="mt-2 text-base text-stone-600">🎒 バッグ（{bag}）も引き継ぎます</p>;
   if (items.length === 0) {
     return (
-      <p className="mx-2 rounded-b-xl bg-orange-50 px-3 py-2 text-base text-stone-600">
-        この行き先には、まだ持ち物がありません。
-      </p>
+      <div className="mx-2 rounded-b-xl bg-orange-50 px-3 py-2 text-base text-stone-600">
+        <p>この行き先には、まだ持ち物がありません。</p>
+        {bagNote}
+      </div>
     );
   }
   const shown = items.slice(0, PREVIEW_COUNT);
@@ -198,6 +201,7 @@ function CopyPreview({ items }: { items: string[] }) {
         ))}
         {rest > 0 && <li className="px-1 py-0.5 text-base text-stone-500">ほか{rest}個</li>}
       </ul>
+      {bagNote}
     </div>
   );
 }

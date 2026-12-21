@@ -5,7 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { BackLink } from "@/components/BackLink";
 import { ItemEditor } from "@/components/ItemEditor";
 import { Loading } from "@/components/Loading";
-import { DeletePlaceButton, PlaceNameEditor } from "@/components/PlaceSettings";
+import { BagEditor, DeletePlaceButton, PlaceNameEditor } from "@/components/PlaceSettings";
 import {
   amountText,
   daysOf,
@@ -69,12 +69,22 @@ function PlaceScreen({ id, startEditing }: { id: string; startEditing: boolean }
       {editing ? (
         <>
           <PlaceNameEditor place={place} />
+          <BagEditor place={place} />
           <h2 className="mt-6 text-base font-bold">持ち物</h2>
           <ItemEditor place={place} />
           <DeletePlaceButton place={place} />
         </>
       ) : (
-        <CheckList place={place} />
+        <>
+          {place.bag && (
+            <p className="mt-3 rounded-2xl border-2 border-sky-200 bg-sky-50 px-4 py-3 text-lg font-bold text-sky-950">
+              <span aria-hidden>🎒 </span>
+              <span className="sr-only">入れるバッグ：</span>
+              {place.bag}
+            </p>
+          )}
+          <CheckList place={place} />
+        </>
       )}
     </main>
   );
