@@ -4,8 +4,10 @@
 // サーバーには送らない。
 // - id：端末ごとのしるし。「相手が書いたか」を見分けるのに使う（2人とも「ママ」でも見分けられる）
 // - name：この端末の名前（ママ・パパなど）。メモなどに「パパからのメモ」と出すのに使う
+// - seenMemos：どの行き先の、どのメモを読んだか（「わかった」を押したか）
 import { useSyncExternalStore } from "react";
 import { newId } from "./places";
+import type { Author, Memo } from "./types";
 
 const DEVICE_KEY = "odekake-check:device";
 
@@ -18,6 +20,8 @@ export type DeviceData = {
   id: string;
   /** 付けていないときは空文字 */
   name: string;
+  /** 読んだメモ。行き先の id → 読んだメモの updatedAt */
+  seenMemos?: Record<string, string>;
 };
 
 let device: DeviceData | null = null;
@@ -73,10 +77,40 @@ export function useDevice(): DeviceData | null {
   return useSyncExternalStore(subscribe, getSnapshot, () => null);
 }
 
+function update(fn: (d: DeviceData) => DeviceData) {
+  write(fn(getSnapshot()));
+  listeners.forEach((l) => l());
+}
+
 /** この端末の名前を変える（前後の空白を取り、長すぎるときは切る） */
 export function setDeviceName(name: string) {
-  write({ ...getSnapshot(), name: name.trim().slice(0, MAX_NAME_LENGTH) });
-  listeners.forEach((l) => l());
+  update((d) => ({ ...d, name: name.trim().slice(0, MAX_NAME_LENGTH) }));
+}
+
+/** 今のこの端末を「書いた人」として返す（メモなどに付ける） */
+export function currentAuthor(): Author {
+  const d = getSnapshot();
+  return { deviceId: d.id, name: d.name };
+}
+
+/** メモを読んだことにする（「わかった」） */
+export function markMemoSeen(placeId: string, memo: Memo) {
+  update((d) => ({ ...d, seenMemos: { ...d.seenMemos, [placeId]: memo.updatedAt } }));
+}
+
+/**
+ * 目立たせる「新しいメモ」か。相手のスマホが書いた・変えたメモで、まだ「わかった」を押していないとき。
+ * 家族で使っていないときは、自分用のメモなので目立たせない
+ */
+export function isNewMemo(
+  placeId: string,
+  memo: Memo | undefined,
+  device: DeviceData | null,
+  inFamily: boolean,
+): boolean {
+  if (!memo || !device || !inFamily) return false;
+  if (memo.by.deviceId === device.id) return false;
+  return device.seenMemos?.[placeId] !== memo.updatedAt;
 }
 
 /** 画面に出す名前（付けていなければ「家族」） */

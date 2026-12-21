@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { BackLink } from "@/components/BackLink";
 import { ItemEditor } from "@/components/ItemEditor";
 import { Loading } from "@/components/Loading";
+import { MemoCard, MemoEditor } from "@/components/Memo";
 import { BagEditor, DeletePlaceButton, PlaceNameEditor } from "@/components/PlaceSettings";
 import {
   amountText,
@@ -70,6 +71,7 @@ function PlaceScreen({ id, startEditing }: { id: string; startEditing: boolean }
         <>
           <PlaceNameEditor place={place} />
           <BagEditor place={place} />
+          <MemoEditor place={place} />
           <h2 className="mt-6 text-base font-bold">持ち物</h2>
           <ItemEditor place={place} />
           <DeletePlaceButton place={place} />
@@ -83,6 +85,7 @@ function PlaceScreen({ id, startEditing }: { id: string; startEditing: boolean }
               {place.bag}
             </p>
           )}
+          <MemoCard place={place} />
           <CheckList place={place} />
         </>
       )}

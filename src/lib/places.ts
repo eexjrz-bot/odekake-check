@@ -1,6 +1,6 @@
 // データを変える処理をまとめたファイル。
 // どれも「元のデータは変えずに、新しいデータを返す」作りにしている。
-import type { AppData, Item, Place, Preset } from "./types";
+import type { AppData, Author, Item, Place, Preset } from "./types";
 
 /** ランダムな ID を作る（http でも動くように crypto.randomUUID には頼らない） */
 export function newId(): string {
@@ -193,6 +193,29 @@ export function setBag(data: AppData, placeId: string, bag: string): AppData {
   return updatePlace(data, placeId, (p) => {
     const next: Place = { ...p, bag: trimmed };
     if (!trimmed) delete next.bag;
+    return next;
+  });
+}
+
+/** メモの長さの上限 */
+export const MAX_MEMO_LENGTH = 500;
+
+/**
+ * メモを書きかえる。だれが・いつ書いたかもいっしょに残す。空にするとメモを消す。
+ * 中身が変わっていないときは何もしない（相手のスマホで「新しいメモ」にならないように）
+ */
+export function setMemo(
+  data: AppData,
+  placeId: string,
+  text: string,
+  by: Author,
+  now: string = new Date().toISOString(),
+): AppData {
+  const trimmed = text.trim().slice(0, MAX_MEMO_LENGTH);
+  return updatePlace(data, placeId, (p) => {
+    if (trimmed === (p.memo?.text ?? "")) return p;
+    const next: Place = { ...p, memo: { text: trimmed, by, updatedAt: now } };
+    if (!trimmed) delete next.memo;
     return next;
   });
 }
