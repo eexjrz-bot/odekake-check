@@ -7,6 +7,7 @@ import { ClearCelebration } from "@/components/ClearCelebration";
 import { ItemEditor } from "@/components/ItemEditor";
 import { Loading } from "@/components/Loading";
 import { MemoCard, MemoEditor } from "@/components/Memo";
+import { ShareReadyButton } from "@/components/ShareReadyButton";
 import { BagEditor, DeletePlaceButton, PlaceNameEditor } from "@/components/PlaceSettings";
 import {
   amountText,
@@ -137,10 +138,14 @@ function CheckList({ place }: { place: Place }) {
       {/* 進み具合 */}
       <div className="mt-4" aria-live="polite">
         {allDone ? (
-          <div className="animate-[pop_0.4s_ease-out] rounded-2xl bg-green-100 p-4 text-center text-green-900">
-            <p className="text-3xl font-bold">🎉 準備OK！</p>
-            <p className="mt-1 text-base">全部そろいました。いってらっしゃい！</p>
-          </div>
+          <>
+            <div className="animate-[pop_0.4s_ease-out] rounded-2xl bg-green-100 p-4 text-center text-green-900">
+              <p className="text-3xl font-bold">🎉 準備OK！</p>
+              <p className="mt-1 text-base">全部そろいました。いってらっしゃい！</p>
+            </div>
+            {/* クリア画面を閉じてから出す */}
+            {!celebration && <ShareReadyButton place={place} />}
+          </>
         ) : (
           <>
             <p className="text-lg font-bold">

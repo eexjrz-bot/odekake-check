@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ClearNotices } from "@/components/ClearNotices";
 import { Loading } from "@/components/Loading";
 import { progress } from "@/lib/places";
 import { isNewMemo, useDevice } from "@/lib/device";
@@ -24,6 +25,7 @@ export default function Home() {
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">
       <h1 className="text-2xl font-bold">どこへお出かけ？</h1>
+      <ClearNotices places={data.places} />
 
       {data.places.length === 0 ? (
         <p className="mt-6 rounded-2xl bg-white p-4 leading-relaxed">

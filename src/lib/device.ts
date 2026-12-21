@@ -5,9 +5,10 @@
 // - id：端末ごとのしるし。「相手が書いたか」を見分けるのに使う（2人とも「ママ」でも見分けられる）
 // - name：この端末の名前（ママ・パパなど）。メモなどに「パパからのメモ」と出すのに使う
 // - seenMemos：どの行き先の、どのメモを読んだか（「わかった」を押したか）
+// - seenClears：家族の「準備クリア」のお知らせを、どれまで見たか（「わかった」を押したか）
 import { useSyncExternalStore } from "react";
 import { newId } from "./places";
-import type { Author, Memo } from "./types";
+import type { Author, ClearRecord, Memo } from "./types";
 
 const DEVICE_KEY = "odekake-check:device";
 
@@ -22,6 +23,8 @@ export type DeviceData = {
   name: string;
   /** 読んだメモ。行き先の id → 読んだメモの updatedAt */
   seenMemos?: Record<string, string>;
+  /** 見たクリアのお知らせ。行き先の id → 見たクリアの日時 */
+  seenClears?: Record<string, string>;
 };
 
 let device: DeviceData | null = null;
@@ -111,6 +114,23 @@ export function isNewMemo(
   if (!memo || !device || !inFamily) return false;
   if (memo.by.deviceId === device.id) return false;
   return device.seenMemos?.[placeId] !== memo.updatedAt;
+}
+
+/** クリアのお知らせを見たことにする（「わかった」） */
+export function markClearSeen(placeId: string, clear: ClearRecord) {
+  update((d) => ({ ...d, seenClears: { ...d.seenClears, [placeId]: clear.at } }));
+}
+
+/** 出すべき「家族がクリアしました」のお知らせか。相手のスマホのクリアで、まだ「わかった」を押していないとき */
+export function isNewClear(
+  placeId: string,
+  clear: ClearRecord | undefined,
+  device: DeviceData | null,
+  inFamily: boolean,
+): boolean {
+  if (!clear || !device || !inFamily) return false;
+  if (clear.by.deviceId === device.id) return false;
+  return device.seenClears?.[placeId] !== clear.at;
 }
 
 /** 画面に出す名前（付けていなければ「家族」） */
