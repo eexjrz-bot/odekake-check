@@ -4,7 +4,16 @@ import "server-only";
 import { createHash, randomInt } from "node:crypto";
 import type { AppData } from "@/lib/types";
 import { CODE_CHARS, CODE_LENGTH } from "@/lib/familyCode";
-import { fromRows, type Changes, type ItemRow, type PlaceRow } from "@/lib/sync";
+import {
+  fromRows,
+  type Changes,
+  type ClearRow,
+  type ItemRow,
+  type MemoRow,
+  type PlaceRow,
+  type Rows,
+  type ShoppingRow,
+} from "@/lib/sync";
 import { getSupabase } from "./supabase";
 
 // ---- 家族コード ----
@@ -36,7 +45,12 @@ export async function findFamilyId(code: string): Promise<string | null> {
 
 const MAX_PLACES = 100;
 const MAX_ITEMS = 3000;
+const MAX_SHOPPING = 200;
 const MAX_POSITION = 10000;
+/** 長さの上限（画面の入力欄の上限と合わせる） */
+const MAX_BAG_LENGTH = 30;
+const MAX_MEMO_LENGTH = 500;
+const MAX_DEVICE_NAME_LENGTH = 20;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const isText = (v: unknown, max: number): v is string =>
@@ -44,6 +58,12 @@ const isText = (v: unknown, max: number): v is string =>
 const isId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v);
 const isIntIn = (v: unknown, min: number, max: number): v is number =>
   Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+/** スマホの名前（付けていないときは空文字） */
+const isDeviceName = (v: unknown): v is string =>
+  typeof v === "string" && v.length <= MAX_DEVICE_NAME_LENGTH;
+/** 日時（ISO 形式） */
+const isDate = (v: unknown): v is string =>
+  typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v));
 
 function isPlaceRow(v: unknown): v is PlaceRow {
   return (
@@ -52,6 +72,8 @@ function isPlaceRow(v: unknown): v is PlaceRow {
     isText(v.name, 100) &&
     isText(v.icon, 16) &&
     isIntIn(v.days, 1, 30) &&
+    // 今までの画面から送られてくるときは bag がないので、なしでも受け付ける
+    (v.bag === undefined || v.bag === null || isText(v.bag, MAX_BAG_LENGTH)) &&
     isIntIn(v.position, 0, MAX_POSITION)
   );
 }
@@ -70,38 +92,94 @@ function isItemRow(v: unknown): v is ItemRow {
   );
 }
 
+function isMemoRow(v: unknown): v is MemoRow {
+  return (
+    isObject(v) &&
+    isId(v.placeId) &&
+    isText(v.text, MAX_MEMO_LENGTH) &&
+    isId(v.byDevice) &&
+    isDeviceName(v.byName) &&
+    isDate(v.updatedAt)
+  );
+}
+
+function isClearRow(v: unknown): v is ClearRow {
+  return (
+    isObject(v) &&
+    isId(v.placeId) &&
+    isId(v.byDevice) &&
+    isDeviceName(v.byName) &&
+    isDate(v.clearedAt)
+  );
+}
+
+function isShoppingRow(v: unknown): v is ShoppingRow {
+  return (
+    isObject(v) &&
+    isId(v.id) &&
+    isText(v.name, 100) &&
+    isId(v.byDevice) &&
+    isDeviceName(v.byName) &&
+    isDate(v.addedAt)
+  );
+}
+
 function isArrayOf<T>(v: unknown, max: number, check: (x: unknown) => x is T): v is T[] {
   return Array.isArray(v) && v.length <= max && v.every(check);
 }
 
+/**
+ * 配列を読む。今までの画面から送られてくるときは、新しく増えた項目がないので、ないときは空の配列にする。
+ * 形がおかしければ null
+ */
+function arrayOf<T>(v: unknown, max: number, check: (x: unknown) => x is T): T[] | null {
+  if (v === undefined) return [];
+  return isArrayOf(v, max, check) ? v : null;
+}
+
+/**
+ * bag がない（今までの画面から送られてきた）行き先は、bag なしとしてそろえる。
+ * 古い画面を開いたままの人が行き先を変えると、その行き先のバッグは消える（開き直せば直る）
+ */
+const withBag = (p: PlaceRow): PlaceRow => ({ ...p, bag: p.bag ?? null });
+
 /** 家族をつくるときに送られてくるリスト。おかしければ null */
-export function parseRows(body: unknown): { places: PlaceRow[]; items: ItemRow[] } | null {
+export function parseRows(body: unknown): Rows | null {
   if (!isObject(body)) return null;
   if (!isArrayOf(body.places, MAX_PLACES, isPlaceRow)) return null;
   if (!isArrayOf(body.items, MAX_ITEMS, isItemRow)) return null;
-  // 持ち物は、送られてきた行き先のどれかに入っていること
+  const memos = arrayOf(body.memos, MAX_PLACES, isMemoRow);
+  const clears = arrayOf(body.clears, MAX_PLACES, isClearRow);
+  const shopping = arrayOf(body.shopping, MAX_SHOPPING, isShoppingRow);
+  if (!memos || !clears || !shopping) return null;
+  // 持ち物・メモ・クリアは、送られてきた行き先のどれかに入っていること
   const placeIds = new Set(body.places.map((p) => p.id));
-  if (!body.items.every((i) => placeIds.has(i.placeId))) return null;
-  return { places: body.places, items: body.items };
+  const inPlace = (r: { placeId: string }) => placeIds.has(r.placeId);
+  if (!body.items.every(inPlace) || !memos.every(inPlace) || !clears.every(inPlace)) return null;
+  return { places: body.places.map(withBag), items: body.items, memos, clears, shopping };
 }
 
 /** 変わったところとして送られてくる値。おかしければ null */
 export function parseChanges(body: unknown): Changes | null {
   if (!isObject(body)) return null;
-  if (
-    isArrayOf(body.upsertPlaces, MAX_PLACES, isPlaceRow) &&
-    isArrayOf(body.deletePlaceIds, MAX_PLACES, isId) &&
-    isArrayOf(body.upsertItems, MAX_ITEMS, isItemRow) &&
-    isArrayOf(body.deleteItemIds, MAX_ITEMS, isId)
-  ) {
-    return {
-      upsertPlaces: body.upsertPlaces,
-      deletePlaceIds: body.deletePlaceIds,
-      upsertItems: body.upsertItems,
-      deleteItemIds: body.deleteItemIds,
-    };
-  }
-  return null;
+  const c = {
+    upsertPlaces: arrayOf(body.upsertPlaces, MAX_PLACES, isPlaceRow),
+    deletePlaceIds: arrayOf(body.deletePlaceIds, MAX_PLACES, isId),
+    upsertItems: arrayOf(body.upsertItems, MAX_ITEMS, isItemRow),
+    deleteItemIds: arrayOf(body.deleteItemIds, MAX_ITEMS, isId),
+    upsertMemos: arrayOf(body.upsertMemos, MAX_PLACES, isMemoRow),
+    deleteMemoPlaceIds: arrayOf(body.deleteMemoPlaceIds, MAX_PLACES, isId),
+    upsertClears: arrayOf(body.upsertClears, MAX_PLACES, isClearRow),
+    deleteClearPlaceIds: arrayOf(body.deleteClearPlaceIds, MAX_PLACES, isId),
+    upsertShopping: arrayOf(body.upsertShopping, MAX_SHOPPING, isShoppingRow),
+    deleteShoppingIds: arrayOf(body.deleteShoppingIds, MAX_SHOPPING, isId),
+  };
+  // 今までからある4つは、かならず送られてくる
+  const required = [body.upsertPlaces, body.deletePlaceIds, body.upsertItems, body.deleteItemIds];
+  if (required.some((v) => v === undefined)) return null;
+  if (Object.values(c).some((v) => v === null)) return null;
+  const changes = c as Changes;
+  return { ...changes, upsertPlaces: changes.upsertPlaces.map(withBag) };
 }
 
 // ---- データベースとの読み書き ----
@@ -112,6 +190,7 @@ const placeToDb = (familyId: string, p: PlaceRow) => ({
   name: p.name,
   icon: p.icon,
   days: p.days,
+  bag: p.bag,
   position: p.position,
 });
 
@@ -127,21 +206,61 @@ const itemToDb = (familyId: string, i: ItemRow) => ({
   position: i.position,
 });
 
+const memoToDb = (familyId: string, m: MemoRow) => ({
+  family_id: familyId,
+  place_id: m.placeId,
+  text: m.text,
+  by_device: m.byDevice,
+  by_name: m.byName,
+  updated_at: m.updatedAt,
+});
+
+const clearToDb = (familyId: string, c: ClearRow) => ({
+  family_id: familyId,
+  place_id: c.placeId,
+  by_device: c.byDevice,
+  by_name: c.byName,
+  cleared_at: c.clearedAt,
+});
+
+const shoppingToDb = (familyId: string, s: ShoppingRow) => ({
+  family_id: familyId,
+  id: s.id,
+  name: s.name,
+  by_device: s.byDevice,
+  by_name: s.byName,
+  added_at: s.addedAt,
+});
+
+/**
+ * データベースから読んだ日時を、ブラウザで作る形（例：2026-12-21T01:00:00.000Z）にそろえる。
+ * データベースは「+00:00」の形で返すので、そろえないと「新しいメモ」の判定などがずれる
+ */
+const isoDate = (v: string) => new Date(v).toISOString();
+
 /** 家族のリストを読み込む */
 export async function loadFamilyData(familyId: string): Promise<AppData> {
   const sb = getSupabase();
-  const [places, items] = await Promise.all([
-    sb.from("places").select("id, name, icon, days, position").eq("family_id", familyId),
+  const [places, items, memos, clears, shopping] = await Promise.all([
+    sb.from("places").select("id, name, icon, days, bag, position").eq("family_id", familyId),
     sb
       .from("items")
       .select("id, place_id, name, checked, count, unit, per_day, position")
       .eq("family_id", familyId),
+    sb
+      .from("place_memos")
+      .select("place_id, text, by_device, by_name, updated_at")
+      .eq("family_id", familyId),
+    sb.from("place_clears").select("place_id, by_device, by_name, cleared_at").eq("family_id", familyId),
+    sb
+      .from("shopping_items")
+      .select("id, name, by_device, by_name, added_at")
+      .eq("family_id", familyId),
   ]);
-  if (places.error) throw places.error;
-  if (items.error) throw items.error;
-  return fromRows(
-    places.data,
-    items.data.map((i) => ({
+  for (const r of [places, items, memos, clears, shopping]) if (r.error) throw r.error;
+  return fromRows({
+    places: places.data!,
+    items: items.data!.map((i) => ({
       id: i.id,
       placeId: i.place_id,
       name: i.name,
@@ -151,11 +270,31 @@ export async function loadFamilyData(familyId: string): Promise<AppData> {
       perDay: i.per_day,
       position: i.position,
     })),
-  );
+    memos: memos.data!.map((m) => ({
+      placeId: m.place_id,
+      text: m.text,
+      byDevice: m.by_device,
+      byName: m.by_name,
+      updatedAt: isoDate(m.updated_at),
+    })),
+    clears: clears.data!.map((c) => ({
+      placeId: c.place_id,
+      byDevice: c.by_device,
+      byName: c.by_name,
+      clearedAt: isoDate(c.cleared_at),
+    })),
+    shopping: shopping.data!.map((s) => ({
+      id: s.id,
+      name: s.name,
+      byDevice: s.by_device,
+      byName: s.by_name,
+      addedAt: isoDate(s.added_at),
+    })),
+  });
 }
 
 /** 家族をつくり、今のリストをそのまま保存する。家族コードを返す */
-export async function createFamily(rows: { places: PlaceRow[]; items: ItemRow[] }): Promise<string> {
+export async function createFamily(rows: Rows): Promise<string> {
   const sb = getSupabase();
   const code = generateCode();
   const { data, error } = await sb
@@ -170,9 +309,15 @@ export async function createFamily(rows: { places: PlaceRow[]; items: ItemRow[] 
       deletePlaceIds: [],
       upsertItems: rows.items,
       deleteItemIds: [],
+      upsertMemos: rows.memos,
+      deleteMemoPlaceIds: [],
+      upsertClears: rows.clears,
+      deleteClearPlaceIds: [],
+      upsertShopping: rows.shopping,
+      deleteShoppingIds: [],
     });
   } catch (e) {
-    // 途中で失敗したら、作りかけの家族を消す（行き先・持ち物もいっしょに消える）
+    // 途中で失敗したら、作りかけの家族を消す（行き先・持ち物などもいっしょに消える）
     await sb.from("families").delete().eq("id", data.id);
     throw e;
   }
@@ -187,37 +332,29 @@ export async function applyChanges(familyId: string, c: Changes): Promise<void> 
   const sb = getSupabase();
   const check = (error: { code?: string } | null) => {
     if (!error) return;
-    // 23503：持ち物を入れる行き先がない（ほかの人が先に消した）
+    // 23503：持ち物・メモ・クリアを入れる行き先がない（ほかの人が先に消した）
     if (error.code === "23503") throw new ConflictError();
     throw error;
   };
-  // 行き先 → 持ち物の順に追加・更新し、持ち物 → 行き先の順に削除する
-  if (c.upsertPlaces.length > 0) {
-    const { error } = await sb
-      .from("places")
-      .upsert(c.upsertPlaces.map((p) => placeToDb(familyId, p)), { onConflict: "family_id,id" });
+  const upsert = async (table: string, rows: Record<string, unknown>[], onConflict: string) => {
+    if (rows.length === 0) return;
+    const { error } = await sb.from(table).upsert(rows, { onConflict });
     check(error);
-  }
-  if (c.upsertItems.length > 0) {
-    const { error } = await sb
-      .from("items")
-      .upsert(c.upsertItems.map((i) => itemToDb(familyId, i)), { onConflict: "family_id,id" });
+  };
+  const remove = async (table: string, column: string, ids: string[]) => {
+    if (ids.length === 0) return;
+    const { error } = await sb.from(table).delete().eq("family_id", familyId).in(column, ids);
     check(error);
-  }
-  if (c.deleteItemIds.length > 0) {
-    const { error } = await sb
-      .from("items")
-      .delete()
-      .eq("family_id", familyId)
-      .in("id", c.deleteItemIds);
-    check(error);
-  }
-  if (c.deletePlaceIds.length > 0) {
-    const { error } = await sb
-      .from("places")
-      .delete()
-      .eq("family_id", familyId)
-      .in("id", c.deletePlaceIds);
-    check(error);
-  }
+  };
+  // 行き先 → 持ち物・メモ・クリアの順に追加・更新し、持ち物・メモ・クリア → 行き先の順に削除する
+  await upsert("places", c.upsertPlaces.map((p) => placeToDb(familyId, p)), "family_id,id");
+  await upsert("items", c.upsertItems.map((i) => itemToDb(familyId, i)), "family_id,id");
+  await upsert("place_memos", c.upsertMemos.map((m) => memoToDb(familyId, m)), "family_id,place_id");
+  await upsert("place_clears", c.upsertClears.map((x) => clearToDb(familyId, x)), "family_id,place_id");
+  await upsert("shopping_items", c.upsertShopping.map((x) => shoppingToDb(familyId, x)), "family_id,id");
+  await remove("items", "id", c.deleteItemIds);
+  await remove("place_memos", "place_id", c.deleteMemoPlaceIds);
+  await remove("place_clears", "place_id", c.deleteClearPlaceIds);
+  await remove("shopping_items", "id", c.deleteShoppingIds);
+  await remove("places", "id", c.deletePlaceIds);
 }
