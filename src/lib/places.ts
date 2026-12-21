@@ -68,6 +68,16 @@ export function resetChecks(data: AppData, placeId: string): AppData {
   );
 }
 
+/** 「準備クリア」したことを、だれが・いつクリアしたかといっしょに残す */
+export function setLastClear(
+  data: AppData,
+  placeId: string,
+  by: Author,
+  now: string = new Date().toISOString(),
+): AppData {
+  return updatePlace(data, placeId, (p) => ({ ...p, lastClear: { by, at: now } }));
+}
+
 /** 何個中何個そろったか */
 export function progress(place: Place): { done: number; total: number } {
   return {

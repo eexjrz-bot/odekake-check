@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { BackLink } from "@/components/BackLink";
+import { ClearCelebration } from "@/components/ClearCelebration";
 import { ItemEditor } from "@/components/ItemEditor";
 import { Loading } from "@/components/Loading";
 import { MemoCard, MemoEditor } from "@/components/Memo";
@@ -16,10 +17,12 @@ import {
   progress,
   resetChecks,
   setDays,
+  setLastClear,
   toggleItem,
 } from "@/lib/places";
+import { currentAuthor, recordClear } from "@/lib/device";
 import { updateData, useAppData } from "@/lib/store";
-import type { Place } from "@/lib/types";
+import type { Item, Place } from "@/lib/types";
 
 export function PlaceView() {
   const { id } = useParams<{ id: string }>();
@@ -98,6 +101,25 @@ function CheckList({ place }: { place: Place }) {
   const { done, total } = progress(place);
   const days = daysOf(place);
   const allDone = total > 0 && done === total;
+  // クリア画面（出していないときは null）
+  const [celebration, setCelebration] = useState<{ total: number; firstTime: boolean } | null>(null);
+
+  const toggle = (item: Item) => {
+    // 自分のタップで全部そろったときだけクリアにする（開いたときにそろっていた・相手のチェックでそろったときは出さない）
+    // クリアしたときは、持ち物の数をここに入れる（0 のままならクリアしていない）
+    const result = { clearedTotal: 0 };
+    updateData((d) => {
+      const next = toggleItem(d, place.id, item.id);
+      const before = d.places.find((p) => p.id === place.id);
+      const after = next.places.find((p) => p.id === place.id);
+      if (!before || !after || isAllDone(before) || !isAllDone(after)) return next;
+      result.clearedTotal = after.items.length;
+      return setLastClear(next, place.id, currentAuthor());
+    });
+    if (result.clearedTotal > 0) {
+      setCelebration({ total: result.clearedTotal, firstTime: recordClear(place.id) });
+    }
+  };
 
   if (total === 0) {
     return (
@@ -142,7 +164,7 @@ function CheckList({ place }: { place: Place }) {
               type="button"
               role="checkbox"
               aria-checked={item.checked}
-              onClick={() => updateData((d) => toggleItem(d, place.id, item.id))}
+              onClick={() => toggle(item)}
               className={`flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-3 py-2 text-left text-lg transition active:scale-[0.98] ${
                 item.checked
                   ? "border-green-200 bg-green-50 text-stone-500"
@@ -174,8 +196,23 @@ function CheckList({ place }: { place: Place }) {
       >
         ↺ 次のお出かけ用にリセット
       </button>
+
+      {celebration && (
+        <ClearCelebration
+          placeName={place.name}
+          total={celebration.total}
+          firstTime={celebration.firstTime}
+          onClose={() => setCelebration(null)}
+        />
+      )}
     </>
   );
+}
+
+/** 持ち物が1つ以上あって、全部そろっているか */
+function isAllDone(place: Place): boolean {
+  const { done, total } = progress(place);
+  return total > 0 && done === total;
 }
 
 /** 持っていく数（例：「24枚」と、その下に「8枚 × 3日」） */
