@@ -117,13 +117,18 @@ function isClearRow(v: unknown): v is ClearRow {
 }
 
 function isShoppingRow(v: unknown): v is ShoppingRow {
+  // 「買った」の3つは、今までの画面から送られてくるときはないので、なしでも受け付ける
+  const notBought = (x: unknown) => x === null || x === undefined;
   return (
     isObject(v) &&
     isId(v.id) &&
     isText(v.name, 100) &&
     isId(v.byDevice) &&
     isDeviceName(v.byName) &&
-    isDate(v.addedAt)
+    isDate(v.addedAt) &&
+    // 3つともなし（まだ買っていない）か、3つともある（買った）か
+    ((notBought(v.boughtByDevice) && notBought(v.boughtByName) && notBought(v.boughtAt)) ||
+      (isId(v.boughtByDevice) && isDeviceName(v.boughtByName) && isDate(v.boughtAt)))
   );
 }
 
@@ -152,6 +157,17 @@ const withBag = (p: PlaceRow): PlaceRow => ({ ...p, bag: p.bag ?? null });
  */
 const withNight = (i: ItemRow): ItemRow => ({ ...i, perNight: i.perNight ?? false });
 
+/**
+ * 「買った」の3つがない（今までの画面から送られてきた）買い足すものは、まだ買っていないものとしてそろえる。
+ * 今までの画面は「買った」で行を消すので、買った記録を上書きして消すことはない
+ */
+const withBought = (s: ShoppingRow): ShoppingRow => ({
+  ...s,
+  boughtByDevice: s.boughtByDevice ?? null,
+  boughtByName: s.boughtByName ?? null,
+  boughtAt: s.boughtAt ?? null,
+});
+
 /** 家族をつくるときに送られてくるリスト。おかしければ null */
 export function parseRows(body: unknown): Rows | null {
   if (!isObject(body)) return null;
@@ -170,7 +186,7 @@ export function parseRows(body: unknown): Rows | null {
     items: body.items.map(withNight),
     memos,
     clears,
-    shopping,
+    shopping: shopping.map(withBought),
   };
 }
 
@@ -198,6 +214,7 @@ export function parseChanges(body: unknown): Changes | null {
     ...changes,
     upsertPlaces: changes.upsertPlaces.map(withBag),
     upsertItems: changes.upsertItems.map(withNight),
+    upsertShopping: changes.upsertShopping.map(withBought),
   };
 }
 
@@ -250,6 +267,9 @@ const shoppingToDb = (familyId: string, s: ShoppingRow) => ({
   by_device: s.byDevice,
   by_name: s.byName,
   added_at: s.addedAt,
+  bought_by_device: s.boughtByDevice,
+  bought_by_name: s.boughtByName,
+  bought_at: s.boughtAt,
 });
 
 /**
@@ -274,7 +294,7 @@ export async function loadFamilyData(familyId: string): Promise<AppData> {
     sb.from("place_clears").select("place_id, by_device, by_name, cleared_at").eq("family_id", familyId),
     sb
       .from("shopping_items")
-      .select("id, name, by_device, by_name, added_at")
+      .select("id, name, by_device, by_name, added_at, bought_by_device, bought_by_name, bought_at")
       .eq("family_id", familyId),
   ]);
   for (const r of [places, items, memos, clears, shopping]) if (r.error) throw r.error;
@@ -310,6 +330,9 @@ export async function loadFamilyData(familyId: string): Promise<AppData> {
       byDevice: s.by_device,
       byName: s.by_name,
       addedAt: isoDate(s.added_at),
+      boughtByDevice: s.bought_by_device,
+      boughtByName: s.bought_by_name,
+      boughtAt: s.bought_at === null ? null : isoDate(s.bought_at),
     })),
   });
 }

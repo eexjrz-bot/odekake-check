@@ -80,6 +80,12 @@ create table if not exists shopping_items (
   primary key (family_id, id)
 );
 
+-- 買い足すものの「だれが・いつ買ったか」。まだ買っていないときは3つとも空（null）。
+-- 買ったものは消さずに「買ったもの」欄に3日のあいだ残す（3日たったら画面が消す）
+alter table shopping_items add column if not exists bought_by_device text;
+alter table shopping_items add column if not exists bought_by_name text;
+alter table shopping_items add column if not exists bought_at timestamptz;
+
 -- RLS（行ごとの読み書きの許可を決めるしくみ）をオンにする。
 -- 許可のルールは作らない＝秘密のキーを持つサーバーだけが読み書きできる。
 alter table families enable row level security;

@@ -294,20 +294,59 @@ export function reorderItem(
 
 /** 買い足すものの名前の長さの上限（持ち物の名前と同じ） */
 export const MAX_SHOPPING_NAME_LENGTH = 100;
-/** 買い足すものの数の上限（サーバーの上限と合わせる） */
+/** 買い足すものの数の上限（買ったものもふくむ。サーバーの上限と合わせる） */
 export const MAX_SHOPPING = 200;
+/** 買ったものを「買ったもの」欄に残しておく日数 */
+export const BOUGHT_KEEP_DAYS = 3;
 
-/** くらべるときの名前（前後の空白を取り、大文字・小文字をそろえる） */
-const shoppingKey = (name: string) => name.trim().toLowerCase();
+/**
+ * くらべるときの名前。前後の空白を取り、全角・半角と大文字・小文字をそろえ、
+ * カタカナをひらがなにする（「オムツ」と「おむつ」を同じものとして扱う）
+ */
+const shoppingKey = (name: string) =>
+  name
+    .trim()
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 
-/** 同じ名前が、もう買い足すものに入っているか */
+/** まだ買っていない買い足すもの（足した順） */
+export function activeShopping(list: ShoppingItem[] | undefined): ShoppingItem[] {
+  return (list ?? []).filter((s) => !s.bought);
+}
+
+/** 買ってから3日たっていない、買ったもの（新しく買った順） */
+export function recentBought(list: ShoppingItem[] | undefined, now: Date = new Date()): ShoppingItem[] {
+  return (list ?? [])
+    .filter((s) => s.bought && !isExpired(s, now))
+    .sort((a, b) => b.bought!.at.localeCompare(a.bought!.at));
+}
+
+/** 買ってから3日たったか */
+function isExpired(s: ShoppingItem, now: Date): boolean {
+  if (!s.bought) return false;
+  return now.getTime() - new Date(s.bought.at).getTime() > BOUGHT_KEEP_DAYS * 86_400_000;
+}
+
+/** 同じ名前の、まだ買っていないものがあるか */
 export function hasShopping(list: ShoppingItem[] | undefined, name: string): boolean {
   const key = shoppingKey(name);
-  return (list ?? []).some((s) => shoppingKey(s.name) === key);
+  return activeShopping(list).some((s) => shoppingKey(s.name) === key);
+}
+
+/** 3日以内に買ったもののうち、同じ名前で一番新しく買ったもの（なければ undefined） */
+export function findRecentBought(
+  list: ShoppingItem[] | undefined,
+  name: string,
+  now: Date = new Date(),
+): ShoppingItem | undefined {
+  const key = shoppingKey(name);
+  return recentBought(list, now).find((s) => shoppingKey(s.name) === key);
 }
 
 /**
- * 買い足すものに足す。空の名前・同じ名前がすでにあるとき・いっぱいのときは何もしない。
+ * 買い足すものに足す。空の名前・同じ名前のまだ買っていないものがあるとき・いっぱいのときは何もしない
+ * （同じ名前の買ったものがあっても足す。知らせるかどうかは画面で決める）。
  * だれが・いつ足したかもいっしょに残す
  */
 export function addShopping(
@@ -322,18 +361,44 @@ export function addShopping(
   return { ...data, shopping: [...list, { id: newId(), name: trimmed, by, addedAt: now }] };
 }
 
-/** 買い足すものから消す（「買った」） */
-export function removeShopping(data: AppData, id: string): AppData {
-  return { ...data, shopping: (data.shopping ?? []).filter((s) => s.id !== id) };
-}
-
-/** 消した買い足すものを、もとに戻す（「元に戻す」）。同じ名前が入りなおしていたら何もしない */
-export function restoreShopping(data: AppData, item: ShoppingItem): AppData {
-  const list = data.shopping ?? [];
-  if (hasShopping(list, item.name) || list.length >= MAX_SHOPPING) return data;
-  // 足した日時はそのままなので、もとの位置に戻るように並べなおす
+/** 「買った」にする。消さずに、だれが・いつ買ったかを残す */
+export function markShoppingBought(
+  data: AppData,
+  id: string,
+  by: Author,
+  now: string = new Date().toISOString(),
+): AppData {
   return {
     ...data,
-    shopping: [...list, item].sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.id.localeCompare(b.id)),
+    shopping: (data.shopping ?? []).map((s) => (s.id === id ? { ...s, bought: { by, at: now } } : s)),
   };
+}
+
+/**
+ * 「買った」を取り消して、買い足すものに戻す（「元に戻す」）。
+ * 同じ名前のまだ買っていないものがもうあるときは、二重にならないように、買ったほうの行を消す
+ */
+export function unmarkShoppingBought(data: AppData, id: string): AppData {
+  const list = data.shopping ?? [];
+  const target = list.find((s) => s.id === id);
+  if (!target?.bought) return data;
+  if (hasShopping(list, target.name)) {
+    return { ...data, shopping: list.filter((s) => s.id !== id) };
+  }
+  return {
+    ...data,
+    shopping: list.map((s) => {
+      if (s.id !== id) return s;
+      const next = { ...s };
+      delete next.bought;
+      return next;
+    }),
+  };
+}
+
+/** 買ってから3日たったものを消す。消すものがなければ、元のデータをそのまま返す */
+export function removeExpiredShopping(data: AppData, now: Date = new Date()): AppData {
+  const list = data.shopping ?? [];
+  if (!list.some((s) => isExpired(s, now))) return data;
+  return { ...data, shopping: list.filter((s) => !isExpired(s, now)) };
 }

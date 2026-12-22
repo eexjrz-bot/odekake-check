@@ -53,6 +53,10 @@ export type ShoppingRow = {
   byDevice: string;
   byName: string;
   addedAt: string;
+  /** だれが・いつ買ったか。まだ買っていないときは3つとも null */
+  boughtByDevice: string | null;
+  boughtByName: string | null;
+  boughtAt: string | null;
 };
 
 /** 画面で使うデータを、データベースの行の形にしたもの */
@@ -108,7 +112,16 @@ function itemRow(item: Item, placeId: string, position: number): ItemRow {
 }
 
 function shoppingRow(s: ShoppingItem): ShoppingRow {
-  return { id: s.id, name: s.name, byDevice: s.by.deviceId, byName: s.by.name, addedAt: s.addedAt };
+  return {
+    id: s.id,
+    name: s.name,
+    byDevice: s.by.deviceId,
+    byName: s.by.name,
+    addedAt: s.addedAt,
+    boughtByDevice: s.bought?.by.deviceId ?? null,
+    boughtByName: s.bought?.by.name ?? null,
+    boughtAt: s.bought?.at ?? null,
+  };
 }
 
 /** 画面で使うデータを、データベースの行の形にする */
@@ -195,6 +208,10 @@ export function fromRows(rows: Rows): AppData {
         name: s.name,
         by: { deviceId: s.byDevice, name: s.byName },
         addedAt: s.addedAt,
+        ...(s.boughtByDevice !== null &&
+          s.boughtAt !== null && {
+            bought: { by: { deviceId: s.boughtByDevice, name: s.boughtByName ?? "" }, at: s.boughtAt },
+          }),
       })),
   };
 }

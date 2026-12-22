@@ -62,6 +62,8 @@ export type ShoppingItem = {
   by: Author;
   /** 足した日時（ISO 形式） */
   addedAt: string;
+  /** 「買った」を押した記録。まだ買っていないときはなし（買ったものは3日のあいだ残す） */
+  bought?: { by: Author; at: string };
 };
 
 /** 用意しておく行き先（初期データ） */
