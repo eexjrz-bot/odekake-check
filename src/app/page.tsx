@@ -3,13 +3,17 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ClearNotices } from "@/components/ClearNotices";
 import { Loading } from "@/components/Loading";
+import { ShoppingList } from "@/components/ShoppingList";
 import { progress } from "@/lib/places";
+import { isNewMemo, useDevice } from "@/lib/device";
 import { useAppData, useFamilyCode } from "@/lib/store";
 
 export default function Home() {
   const data = useAppData();
   const familyCode = useFamilyCode();
+  const device = useDevice();
   const router = useRouter();
 
   // はじめての人は、行き先選びへ
@@ -22,6 +26,8 @@ export default function Home() {
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">
       <h1 className="text-2xl font-bold">どこへお出かけ？</h1>
+      <ClearNotices places={data.places} />
+      <ShoppingList items={data.shopping ?? []} />
 
       {data.places.length === 0 ? (
         <p className="mt-6 rounded-2xl bg-white p-4 leading-relaxed">
@@ -32,6 +38,7 @@ export default function Home() {
           {data.places.map((place) => {
             const { done, total } = progress(place);
             const allDone = total > 0 && done === total;
+            const newMemo = isNewMemo(place.id, place.memo, device, !!familyCode);
             return (
               <li key={place.id}>
                 <Link
@@ -45,6 +52,11 @@ export default function Home() {
                   <span className="text-base text-stone-500">
                     {allDone ? "✓ 準備OK" : `${done}/${total} そろった`}
                   </span>
+                  {newMemo && (
+                    <span className="rounded-full bg-amber-100 px-2 text-base font-bold text-amber-900">
+                      📝 新しいメモ
+                    </span>
+                  )}
                 </Link>
               </li>
             );

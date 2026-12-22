@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { BackLink } from "@/components/BackLink";
+import { DeviceNameEditor } from "@/components/DeviceNameEditor";
 import { Loading } from "@/components/Loading";
 import { formatCode, inviteUrl } from "@/lib/familyCode";
 import { createFamilyFromLocal, leaveFamily, useAppData, useFamilyCode } from "@/lib/store";
@@ -17,6 +18,9 @@ export default function FamilyPage() {
     <main className="mx-auto w-full max-w-md flex-1 px-4 pb-10 pt-4">
       <BackLink />
       <h1 className="mt-2 text-2xl font-bold">👨‍👩‍👧 家族で使う</h1>
+      <div className="mt-4 rounded-2xl bg-white p-4">
+        <DeviceNameEditor />
+      </div>
       {code === undefined ? <Loading /> : code ? <Invite code={code} /> : <CreateFamily />}
     </main>
   );
