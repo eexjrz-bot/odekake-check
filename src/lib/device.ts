@@ -6,9 +6,10 @@
 // - name：この端末の名前（ママ・パパなど）。メモなどに「パパからのメモ」と出すのに使う
 // - seenMemos：どの行き先の、どのメモを読んだか（「わかった」を押したか）
 // - seenClears：家族の「準備クリア」のお知らせを、どれまで見たか（「わかった」を押したか）
+// - seenShopping：家族が足した買い足すもののうち、見たもの
 import { useSyncExternalStore } from "react";
 import { newId } from "./places";
-import type { Author, ClearRecord, Memo } from "./types";
+import type { Author, ClearRecord, Memo, ShoppingItem } from "./types";
 
 const DEVICE_KEY = "odekake-check:device";
 
@@ -25,6 +26,8 @@ export type DeviceData = {
   seenMemos?: Record<string, string>;
   /** 見たクリアのお知らせ。行き先の id → 見たクリアの日時 */
   seenClears?: Record<string, string>;
+  /** 見た買い足すもの（家族が足したもの）の id */
+  seenShopping?: string[];
 };
 
 let device: DeviceData | null = null;
@@ -131,6 +134,44 @@ export function isNewClear(
   if (!clear || !device || !inFamily) return false;
   if (clear.by.deviceId === device.id) return false;
   return device.seenClears?.[placeId] !== clear.at;
+}
+
+/**
+ * この画面を開いているあいだ「NEW」を出しつづける買い足すもの。
+ * 見たことはすぐスマホに覚えるが、見ているあいだに NEW が消えると気づけないので、ここで覚えておく
+ * （ページを開きなおすと消える）
+ */
+const showingNewShopping = new Set<string>();
+
+/**
+ * 「NEW」を出す買い足すものの id。相手のスマホが足したもので、まだ見ていないもの。
+ * 家族で使っていないときは、自分用の一覧なので出さない
+ */
+export function newShoppingIds(
+  items: ShoppingItem[],
+  device: DeviceData | null,
+  inFamily: boolean,
+): string[] {
+  if (!device || !inFamily) return [];
+  const seen = new Set(device.seenShopping);
+  return items
+    .filter((s) => showingNewShopping.has(s.id) || (s.by.deviceId !== device.id && !seen.has(s.id)))
+    .map((s) => s.id);
+}
+
+/**
+ * 買い足すものを見たことにする。今の一覧にないもの（買ったもの）は、覚えておく必要がないので忘れる。
+ * まだ見ていなかったものは、この画面を開いているあいだは「NEW」を出しつづける
+ */
+export function markShoppingSeen(items: ShoppingItem[], newIds: string[]) {
+  const d = getSnapshot();
+  const seen = new Set(d.seenShopping);
+  const unseen = newIds.filter((id) => !seen.has(id) && !showingNewShopping.has(id));
+  if (unseen.length === 0) return;
+  unseen.forEach((id) => showingNewShopping.add(id));
+  const ids = new Set(items.map((s) => s.id));
+  const next = [...seen, ...unseen].filter((id) => ids.has(id));
+  update((x) => ({ ...x, seenShopping: next }));
 }
 
 /** 画面に出す名前（付けていなければ「家族」） */

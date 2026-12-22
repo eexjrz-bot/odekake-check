@@ -1,6 +1,6 @@
 // データを変える処理をまとめたファイル。
 // どれも「元のデータは変えずに、新しいデータを返す」作りにしている。
-import type { AppData, Author, Item, Place, Preset } from "./types";
+import type { AppData, Author, Item, Place, Preset, ShoppingItem } from "./types";
 
 /** ランダムな ID を作る（http でも動くように crypto.randomUUID には頼らない） */
 export function newId(): string {
@@ -288,4 +288,52 @@ export function reorderItem(
     next.splice(to, 0, moved);
     return next;
   });
+}
+
+// ---- 買い足すもの（家族全体で1つの一覧） ----
+
+/** 買い足すものの名前の長さの上限（持ち物の名前と同じ） */
+export const MAX_SHOPPING_NAME_LENGTH = 100;
+/** 買い足すものの数の上限（サーバーの上限と合わせる） */
+export const MAX_SHOPPING = 200;
+
+/** くらべるときの名前（前後の空白を取り、大文字・小文字をそろえる） */
+const shoppingKey = (name: string) => name.trim().toLowerCase();
+
+/** 同じ名前が、もう買い足すものに入っているか */
+export function hasShopping(list: ShoppingItem[] | undefined, name: string): boolean {
+  const key = shoppingKey(name);
+  return (list ?? []).some((s) => shoppingKey(s.name) === key);
+}
+
+/**
+ * 買い足すものに足す。空の名前・同じ名前がすでにあるとき・いっぱいのときは何もしない。
+ * だれが・いつ足したかもいっしょに残す
+ */
+export function addShopping(
+  data: AppData,
+  name: string,
+  by: Author,
+  now: string = new Date().toISOString(),
+): AppData {
+  const trimmed = name.trim().slice(0, MAX_SHOPPING_NAME_LENGTH);
+  const list = data.shopping ?? [];
+  if (!trimmed || hasShopping(list, trimmed) || list.length >= MAX_SHOPPING) return data;
+  return { ...data, shopping: [...list, { id: newId(), name: trimmed, by, addedAt: now }] };
+}
+
+/** 買い足すものから消す（「買った」） */
+export function removeShopping(data: AppData, id: string): AppData {
+  return { ...data, shopping: (data.shopping ?? []).filter((s) => s.id !== id) };
+}
+
+/** 消した買い足すものを、もとに戻す（「元に戻す」）。同じ名前が入りなおしていたら何もしない */
+export function restoreShopping(data: AppData, item: ShoppingItem): AppData {
+  const list = data.shopping ?? [];
+  if (hasShopping(list, item.name) || list.length >= MAX_SHOPPING) return data;
+  // 足した日時はそのままなので、もとの位置に戻るように並べなおす
+  return {
+    ...data,
+    shopping: [...list, item].sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.id.localeCompare(b.id)),
+  };
 }
