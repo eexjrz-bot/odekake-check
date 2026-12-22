@@ -4,14 +4,18 @@ import { useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { BackLink } from "@/components/BackLink";
 import { ClearCelebration } from "@/components/ClearCelebration";
+import { DeviceNameEditor } from "@/components/DeviceNameEditor";
 import { ItemEditor } from "@/components/ItemEditor";
 import { Loading } from "@/components/Loading";
 import { MemoCard, MemoEditor } from "@/components/Memo";
 import { ShareReadyButton } from "@/components/ShareReadyButton";
 import { BagEditor, DeletePlaceButton, PlaceNameEditor } from "@/components/PlaceSettings";
 import {
+  addShopping,
   amountText,
   hasMultipliedItem,
+  hasShopping,
+  MAX_SHOPPING,
   MAX_NIGHTS,
   MIN_NIGHTS,
   nightsOf,
@@ -22,9 +26,9 @@ import {
   toggleItem,
   tripText,
 } from "@/lib/places";
-import { currentAuthor } from "@/lib/device";
-import { updateData, useAppData } from "@/lib/store";
-import type { Item, Place } from "@/lib/types";
+import { currentAuthor, displayName, useDevice } from "@/lib/device";
+import { updateData, useAppData, useFamilyCode } from "@/lib/store";
+import type { Item, Place, ShoppingItem } from "@/lib/types";
 
 export function PlaceView() {
   const { id } = useParams<{ id: string }>();
@@ -93,7 +97,7 @@ function PlaceScreen({ id, startEditing }: { id: string; startEditing: boolean }
           {/* 何泊か（1日あたり・1泊あたりの持ち物があるときだけ。気づきやすいように、バッグのすぐ下に出す） */}
           {hasMultipliedItem(place) && <NightsStepper placeId={place.id} nights={nightsOf(place)} />}
           <MemoCard place={place} />
-          <CheckList place={place} />
+          <CheckList place={place} shopping={data.shopping ?? []} />
         </>
       )}
     </main>
@@ -101,12 +105,16 @@ function PlaceScreen({ id, startEditing }: { id: string; startEditing: boolean }
 }
 
 /** チェックする画面（進み具合・持ち物・リセット） */
-function CheckList({ place }: { place: Place }) {
+function CheckList({ place, shopping }: { place: Place; shopping: ShoppingItem[] }) {
   const { done, total } = progress(place);
   const nights = nightsOf(place);
   const allDone = total > 0 && done === total;
   // クリア画面（出していないときは null）
   const [celebration, setCelebration] = useState<{ total: number } | null>(null);
+  // 「足りない物を伝える」のとき true（各行に「足りない」ボタンを出す）
+  const [reporting, setReporting] = useState(false);
+  /** 買い足すものに入れたことのお知らせ */
+  const [reported, setReported] = useState("");
 
   const toggle = (item: Item) => {
     // 自分のタップで全部そろったときだけクリアにする（開いたときにそろっていた・相手のチェックでそろったときは出さない）
@@ -161,16 +169,25 @@ function CheckList({ place }: { place: Place }) {
         )}
       </div>
 
+      <ShortageBar
+        reporting={reporting}
+        message={reported}
+        onToggle={() => {
+          setReporting((r) => !r);
+          setReported("");
+        }}
+      />
+
       {/* 持ち物リスト */}
-      <ul className="mt-5 space-y-2">
+      <ul className="mt-3 space-y-2">
         {place.items.map((item) => (
-          <li key={item.id}>
+          <li key={item.id} className="flex items-stretch gap-2">
             <button
               type="button"
               role="checkbox"
               aria-checked={item.checked}
               onClick={() => toggle(item)}
-              className={`flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-3 py-2 text-left text-lg transition active:scale-[0.98] ${
+              className={`flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl border-2 px-3 py-2 text-left text-lg transition active:scale-[0.98] ${
                 item.checked
                   ? "border-green-200 bg-green-50 text-stone-500"
                   : "border-stone-200 bg-white"
@@ -189,6 +206,14 @@ function CheckList({ place }: { place: Place }) {
               <span className={`flex-1 ${item.checked ? "line-through" : ""}`}>{item.name}</span>
               <Amount text={amountText(item, nights)} />
             </button>
+            {reporting && (
+              <ShortageButton
+                item={item}
+                added={hasShopping(shopping, item.name)}
+                full={shopping.length >= MAX_SHOPPING}
+                onAdded={() => setReported(`✓「${item.name}」を買い足すものに入れました（ホームに出ます）`)}
+              />
+            )}
           </li>
         ))}
       </ul>
@@ -210,6 +235,84 @@ function CheckList({ place }: { place: Place }) {
         />
       )}
     </>
+  );
+}
+
+/** 「🛒 足りない物を伝える」ボタンと、押したあとの説明 */
+function ShortageBar({
+  reporting,
+  message,
+  onToggle,
+}: {
+  reporting: boolean;
+  message: string;
+  onToggle: () => void;
+}) {
+  const device = useDevice();
+  const inFamily = !!useFamilyCode();
+
+  return (
+    <div className="mt-5">
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-pressed={reporting}
+          className={`min-h-11 rounded-full px-4 text-base font-bold transition active:scale-95 ${
+            reporting ? "bg-orange-500 text-white" : "border-2 border-stone-300 bg-white text-stone-700"
+          }`}
+        >
+          {reporting ? "✓ 伝え終わる" : "🛒 足りない物を伝える"}
+        </button>
+      </div>
+      {reporting && (
+        <div className="mt-2 rounded-2xl border-2 border-orange-200 bg-orange-50 p-3">
+          <p className="text-base leading-relaxed">
+            足りない・残り少ない物の「足りない」を押すと、ホームの「🛒 買い足すもの」に入ります。
+          </p>
+          {/* 家族で使っていて名前がないときは、「だれが足したか」に出す名前を聞く（付けなくても使える） */}
+          {inFamily && device && !device.name && (
+            <div className="mt-3 border-t-2 border-orange-200 pt-3">
+              <p className="mb-2 text-base leading-relaxed">
+                家族の一覧に、だれが足したかが出ます（名前がないと「{displayName("")}」と出ます）。
+              </p>
+              <DeviceNameEditor />
+            </div>
+          )}
+          <p aria-live="polite" className={`text-base font-bold text-green-800 ${message ? "mt-2" : ""}`}>
+            {message}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 持ち物の行の「足りない」ボタン。もう買い足すものに入っているときは「入れた」 */
+function ShortageButton({
+  item,
+  added,
+  full,
+  onAdded,
+}: {
+  item: Item;
+  added: boolean;
+  full: boolean;
+  onAdded: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={added || full}
+      onClick={() => {
+        updateData((d) => addShopping(d, item.name, currentAuthor()));
+        onAdded();
+      }}
+      aria-label={added ? `${item.name}は買い足すものに入っています` : `${item.name}が足りない`}
+      className="min-h-14 w-24 shrink-0 rounded-xl border-2 border-orange-400 bg-white px-2 text-base font-bold text-orange-700 transition active:scale-95 disabled:border-stone-200 disabled:bg-stone-50 disabled:text-stone-500"
+    >
+      {added ? "✓ 入れた" : "足りない"}
+    </button>
   );
 }
 
