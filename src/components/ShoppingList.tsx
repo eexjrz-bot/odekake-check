@@ -41,11 +41,19 @@ const byAdded = (a: ShoppingItem, b: ShoppingItem) =>
 /** うまく足せなかったときの知らせ。canForce のときは［それでも足す］を出す */
 type AddError = { text: string; canForce?: boolean };
 
-/** だれが買ったか（「パパが」「自分が」）。家族で使っていないときは自分用の一覧なので、空にする */
-function boughtWho(item: ShoppingItem, device: DeviceData | null, inFamily: boolean): string {
+/**
+ * だれが買ったか（「ママ」「パパ」。自分のときも名前で出す）。
+ * 家族で使っていないときは自分用の一覧なので、空にする
+ */
+function buyerName(item: ShoppingItem, inFamily: boolean): string {
   if (!inFamily || !item.bought) return "";
-  if (device && item.bought.by.deviceId === device.id) return "自分が";
-  return `${displayName(item.bought.by.name)}が`;
+  return displayName(item.bought.by.name);
+}
+
+/** 買ったものの行に出す「購入：ママ」。家族で使っていないときは「買った」 */
+function boughtLabel(item: ShoppingItem, inFamily: boolean): string {
+  const who = buyerName(item, inFamily);
+  return who ? `購入：${who}` : "買った";
 }
 
 /**
@@ -104,9 +112,9 @@ export function ShoppingList({ items }: { items: ShoppingItem[] }) {
     const recent = force ? undefined : findRecentBought(items, name);
     if (recent?.bought) {
       const day = formatDay(recent.bought.at);
-      const who = boughtWho(recent, device, inFamily);
+      const who = buyerName(recent, inFamily);
       setError({
-        text: who ? `「${name}」は${day}、${who}買いました` : `「${name}」は${day}買いました`,
+        text: who ? `「${name}」は${day}、${who}が買いました` : `「${name}」は${day}買いました`,
         canForce: true,
       });
       return;
@@ -257,7 +265,7 @@ export function ShoppingList({ items }: { items: ShoppingItem[] }) {
               <JustBoughtRow
                 key={item.id}
                 item={item}
-                who={boughtWho(item, device, inFamily)}
+                label={boughtLabel(item, inFamily)}
                 onUndo={() => undo(item)}
                 onSettle={() => settle(item)}
               />
@@ -267,8 +275,8 @@ export function ShoppingList({ items }: { items: ShoppingItem[] }) {
                 item={item}
                 isNew={newIds.includes(item.id)}
                 isAdded={item.id === addedId}
-                // 家族で使っているときは、相手が足したものに名前を出す
-                byOther={inFamily && !!device && item.by.deviceId !== device.id}
+                // 家族で使っているときは、だれが足したかを出す（自分のときも名前で出す）
+                adder={inFamily ? displayName(item.by.name) : ""}
                 onBought={() => markBought(item)}
               />
             ),
@@ -340,13 +348,14 @@ function ShoppingRow({
   item,
   isNew,
   isAdded,
-  byOther,
+  adder,
   onBought,
 }: {
   item: ShoppingItem;
   isNew: boolean;
   isAdded: boolean;
-  byOther: boolean;
+  /** 足した人の名前。家族で使っていないときは空 */
+  adder: string;
   onBought: () => void;
 }) {
   const ref = useRef<HTMLLIElement>(null);
@@ -390,9 +399,7 @@ function ShoppingRow({
         </span>
       )}
       <span className="break-words">{item.name}</span>
-      {byOther && (
-        <span className="block text-base text-stone-500">{displayName(item.by.name)}が足しました</span>
-      )}
+      {adder && <span className="block text-base text-stone-500">追加：{adder}</span>}
     </RowFrame>
   );
 }
@@ -403,12 +410,13 @@ function ShoppingRow({
  */
 function JustBoughtRow({
   item,
-  who,
+  label,
   onUndo,
   onSettle,
 }: {
   item: ShoppingItem;
-  who: string;
+  /** 「購入：ママ」または「買った」 */
+  label: string;
   onUndo: () => void;
   onSettle: () => void;
 }) {
@@ -433,7 +441,7 @@ function JustBoughtRow({
       button={<UndoButton name={item.name} onUndo={onUndo} />}
     >
       <span className="break-words line-through">{item.name}</span>
-      <span className="block text-base">{who}買った</span>
+      <span className="block text-base">{label}</span>
     </RowFrame>
   );
 }
@@ -492,7 +500,7 @@ function BoughtSection({
               >
                 <span className="break-words line-through">{item.name}</span>
                 <span className="block text-base">
-                  {boughtWho(item, device, inFamily)}買った・
+                  {boughtLabel(item, inFamily)}・
                   <span className="whitespace-nowrap">{formatWhen(item.bought!.at)}</span>
                 </span>
               </RowFrame>
