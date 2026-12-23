@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 /** クリア画面を出しておく時間（ミリ秒） */
-const SHOW_MS = 5000;
+const SHOW_MS = 3000;
 /** ★の数 */
 const STAR_COUNT = 3;
 /** 紙吹雪の数 */
@@ -24,7 +24,7 @@ const CONFETTI = Array.from({ length: CONFETTI_COUNT }, (_, i) => ({
 
 /**
  * 全部そろったときの、ゲームのクリアのような全画面の表示。
- * 5秒で自動で閉じる。画面のどこをタップしても、すぐ閉じる。音は鳴らさない。
+ * 3秒で自動で閉じる。画面のどこをタップしても、すぐ閉じる。音は鳴らさない。
  * 「動きを減らす」設定の人には、光・紙吹雪・バーを出さず、文字と★だけにする
  */
 export function ClearCelebration({
@@ -128,7 +128,7 @@ export function ClearCelebration({
       </p>
       <div
         aria-hidden
-        className="absolute inset-x-0 bottom-0 h-2 origin-left animate-[clear-timer_5s_linear_forwards] bg-white/90 motion-reduce:hidden"
+        className="absolute inset-x-0 bottom-0 h-2 origin-left animate-[clear-timer_3s_linear_forwards] bg-white/90 motion-reduce:hidden"
       />
     </div>
   );
