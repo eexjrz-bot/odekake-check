@@ -9,7 +9,7 @@ import { ItemEditor } from "@/components/ItemEditor";
 import { Loading } from "@/components/Loading";
 import { MemoCard, MemoEditor } from "@/components/Memo";
 import { ShareReadyButton } from "@/components/ShareReadyButton";
-import { BagEditor, DeletePlaceButton, PlaceNameEditor } from "@/components/PlaceSettings";
+import { BagCard, BagEditor, DeletePlaceButton, PlaceNameEditor } from "@/components/PlaceSettings";
 import {
   addShopping,
   amountText,
@@ -87,13 +87,8 @@ function PlaceScreen({ id, startEditing }: { id: string; startEditing: boolean }
         </>
       ) : (
         <>
-          {place.bag && (
-            <p className="mt-3 rounded-2xl border-2 border-sky-200 bg-sky-50 px-4 py-3 text-lg font-bold text-sky-950">
-              <span aria-hidden>🎒 </span>
-              <span className="sr-only">入れるバッグ：</span>
-              {place.bag}
-            </p>
-          )}
+          {/* バッグ（どの行き先でも出して、その場で決められるようにする） */}
+          <BagCard place={place} />
           {/* 何泊か（1日あたり・1泊あたりの持ち物があるときだけ。気づきやすいように、バッグのすぐ下に出す） */}
           {hasMultipliedItem(place) && <NightsStepper placeId={place.id} nights={nightsOf(place)} />}
           <MemoCard place={place} />
